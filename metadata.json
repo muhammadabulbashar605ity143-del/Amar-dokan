@@ -1,0 +1,6 @@
+{
+  "name": "আমার দোকান",
+  "description": "Shop management system for businesses in Bangladesh with bilingual Bangla/English UI, categories, products, stock tracking, and role-based access control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

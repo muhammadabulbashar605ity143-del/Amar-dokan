@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with immutable role and optional linked shop.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User full name" },
+        "email": { "type": "string", "description": "Google account email" },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL" },
+        "role": { "type": "string", "enum": ["owner", "salesman"], "description": "RBAC role; immutable by client" },
+        "shopId": { "type": "string", "description": "Active shop document ID" },
+        "preferredLang": { "type": "string", "enum": ["bn", "en"], "description": "UI language preference" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "role", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Root shop tenant document containing 14-day trial and subscription state.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopName": { "type": "string" },
+        "businessCategoryId": { "type": "string" },
+        "businessCategoryName": { "type": "string" },
+        "staffUids": { "type": "array", "description": "Bounded list of salesman UIDs (max 20)" },
+        "trialEndsAt": { "type": "string", "format": "date-time", "description": "14-day trial end timestamp" },
+        "subscriptionStatus": { "type": "string", "enum": ["trial", "active", "expired"] },
+        "language": { "type": "string", "enum": ["bn", "en"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopName", "businessCategoryId", "businessCategoryName", "staffUids", "trialEndsAt", "subscriptionStatus", "language", "createdAt", "updatedAt"]
+    },
+    "ShopMember": {
+      "title": "ShopMember",
+      "description": "Staff/salesman account record managed by the shop owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["salesman"] },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "username", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "BusinessUnit": {
+      "title": "BusinessUnit",
+      "description": "Additional business or branch managed inside the same shop.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "categoryKey": { "type": "string" },
+        "active": { "type": "boolean" },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "name", "categoryKey", "active", "staffUids", "createdAt", "updatedAt"]
+    },
+    "ShopCategory": {
+      "title": "ShopCategory",
+      "description": "Tailored or custom product category and folder inside the shop.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "nameBn": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "baseCategoryKey": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "defaultUnits": { "type": "array" },
+        "subCategories": { "type": "array" },
+        "customFields": { "type": "array" },
+        "active": { "type": "boolean" },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "nameBn", "nameEn", "baseCategoryKey", "iconKey", "defaultUnits", "subCategories", "customFields", "active", "staffUids", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Shop catalog item readable by owner and active salesmen. Cost prices are NOT stored here.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryKey": { "type": "string" },
+        "subCategory": { "type": "string" },
+        "skuOrBarcode": { "type": "string" },
+        "unit": { "type": "string" },
+        "sellingPricePaisa": { "type": "integer", "description": "Selling price in integer paisa" },
+        "quantity": { "type": "number", "description": "Current stock quantity" },
+        "lowStockLimit": { "type": "number", "description": "Alert threshold" },
+        "supplierName": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "extraAttributes": { "type": "object", "description": "Category-specific fields (batch, expiry, size, color, IMEI)" },
+        "lowStock": { "type": "boolean" },
+        "outOfStock": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "name", "categoryId", "categoryKey", "unit", "sellingPricePaisa", "quantity", "lowStockLimit", "lowStock", "outOfStock", "active", "staffUids", "createdAt", "updatedAt"]
+    },
+    "ProductCost": {
+      "title": "ProductCost",
+      "description": "Owner-only private purchase price and weighted average cost in integer paisa.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "productId": { "type": "string" },
+        "purchasePricePaisa": { "type": "integer" },
+        "weightedAvgCostPaisa": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "productId", "purchasePricePaisa", "weightedAvgCostPaisa", "createdAt", "updatedAt"]
+    },
+    "StockLog": {
+      "title": "StockLog",
+      "description": "Immutable stock movement audit log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "changeType": { "type": "string", "enum": ["initial", "restock", "adjust_out", "set_exact", "edit"] },
+        "deltaQty": { "type": "number" },
+        "previousQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "note": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "productId", "productName", "changeType", "deltaQty", "previousQty", "newQty", "actorUid", "actorName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and role record"
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Root shop tenant"
+    },
+    "/shops/{shopId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ShopMember" },
+      "description": "Salesman staff accounts"
+    },
+    "/shops/{shopId}/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/BusinessUnit" },
+      "description": "Multi-business folders within the shop"
+    },
+    "/shops/{shopId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ShopCategory" },
+      "description": "Active and custom business categories"
+    },
+    "/shops/{shopId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Shared catalog items without cost prices"
+    },
+    "/shops/{shopId}/product_costs/{productId}": {
+      "schema": { "$ref": "#/entities/ProductCost" },
+      "description": "Owner-only cost prices in integer paisa"
+    },
+    "/shops/{shopId}/stock_logs/{logId}": {
+      "schema": { "$ref": "#/entities/StockLog" },
+      "description": "Immutable stock change audit history"
+    }
+  }
+}
