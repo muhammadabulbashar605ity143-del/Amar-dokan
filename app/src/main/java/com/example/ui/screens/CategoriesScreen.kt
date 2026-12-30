@@ -2,11 +2,10 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,15 +22,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddBusiness
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,10 +58,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppLang
 import com.example.data.BusinessCategoryCatalog
-import com.example.data.BusinessCategoryTemplate
 import com.example.data.BusinessUnit
+import com.example.data.MfsMetrics
 import com.example.data.Shop
 import com.example.data.ShopCategory
+import com.example.data.formatNumberForLang
+import com.example.data.formatTaka
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.categoryIcon
 import com.example.ui.i18n.AppStrings
@@ -67,41 +74,157 @@ fun CategoriesScreen(
     shop: Shop,
     categories: List<ShopCategory>,
     businesses: List<BusinessUnit>,
+    mfsMetrics: MfsMetrics,
     isOwnerView: Boolean,
     strings: AppStrings,
     lang: AppLang,
-    onAddTemplateCategory: (BusinessCategoryTemplate) -> Unit,
+    onOpenMfsFolder: () -> Unit,
     onAddCustomCategory: (nameBn: String, nameEn: String, units: List<String>, subs: List<String>) -> Unit,
     onDeleteCategory: (ShopCategory) -> Unit,
     onAddBusiness: (name: String, categoryKey: String) -> Unit,
     onDeleteBusiness: (BusinessUnit) -> Unit,
 ) {
     val canEdit = isOwnerView && !shop.isExpired()
-    var search by remember { mutableStateOf("") }
     var showCustomCatDialog by remember { mutableStateOf(false) }
     var showBusinessDialog by remember { mutableStateOf(false) }
     var pendingDeleteCat by remember { mutableStateOf<ShopCategory?>(null) }
     var pendingDeleteBiz by remember { mutableStateOf<BusinessUnit?>(null) }
 
-    val existingTemplateKeys = remember(categories) {
-        categories.map { it.baseCategoryKey }.toSet()
-    }
-
-    val filteredTemplates = remember(search) {
-        val q = search.trim().lowercase()
-        if (q.isEmpty()) BusinessCategoryCatalog.categories
-        else BusinessCategoryCatalog.categories.filter {
-            it.nameBn.lowercase().contains(q) ||
-                it.nameEn.lowercase().contains(q) ||
-                it.key.lowercase().contains(q)
-        }
-    }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Featured Account Folder — Present Inside EVERY Shop Category
+        item(key = "mfs_folder_card") {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.primary,
+                shadowElevation = 3.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable(onClick = onOpenMfsFolder)
+                    .testTag("open_mfs_folder_card"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = strings.mfsFolderTitle,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.mfsFolderTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = strings.mfsFolderSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
+                                maxLines = 2,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
+                            contentDescription = strings.mfsOpenFolder,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = strings.mfsKpiTotalDue,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = formatTaka(mfsMetrics.totalDuePaisa, lang, showDecimals = false),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = strings.mfsKpiDueCustomers,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = formatNumberForLang(mfsMetrics.dueCustomerCount, lang),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = strings.mfsKpiCommission,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = formatTaka(mfsMetrics.totalCommissionPaisa, lang, showDecimals = false),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Action buttons row (Owner)
         if (canEdit) {
             item(key = "cat_actions") {
@@ -112,6 +235,7 @@ fun CategoriesScreen(
                     Button(
                         onClick = { showCustomCatDialog = true },
                         shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier.weight(1f).testTag("add_custom_category_button"),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -121,21 +245,33 @@ fun CategoriesScreen(
                     OutlinedButton(
                         onClick = { showBusinessDialog = true },
                         shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                         modifier = Modifier.weight(1f).testTag("add_business_button"),
                     ) {
-                        Icon(Icons.Rounded.AddBusiness, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.AddBusiness,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
                         Spacer(Modifier.width(6.dp))
-                        Text(strings.addBusiness, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            strings.addBusiness,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
         }
 
-        // Active Categories
+        // Active Shop Categories (NO 32-template catalog list shown here)
         item(key = "active_cat_header") {
             Text(
-                text = "${strings.activeCategoriesTitle} (${categories.size})",
+                text = "${strings.activeCategoriesTitle} (${formatNumberForLang(categories.size, lang)})",
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
             )
         }
 
@@ -143,7 +279,7 @@ fun CategoriesScreen(
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -166,7 +302,11 @@ fun CategoriesScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(cat.displayName(lang), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = cat.displayName(lang),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                             Text(
                                 text = cat.defaultUnits.take(5).joinToString(" • "),
                                 style = MaterialTheme.typography.bodySmall,
@@ -200,7 +340,7 @@ fun CategoriesScreen(
                                     Text(
                                         text = sub,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
@@ -213,8 +353,12 @@ fun CategoriesScreen(
 
         // Extra Businesses inside the same shop
         item(key = "biz_header") {
-            Spacer(Modifier.height(6.dp))
-            Text(strings.extraBusinessesTitle, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = strings.extraBusinessesTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
         }
 
         if (businesses.isEmpty()) {
@@ -222,6 +366,7 @@ fun CategoriesScreen(
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -238,7 +383,7 @@ fun CategoriesScreen(
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -249,10 +394,10 @@ fun CategoriesScreen(
                         Icon(
                             imageVector = Icons.Rounded.Storefront,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(biz.name, style = MaterialTheme.typography.titleSmall)
+                            Text(biz.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
                                 text = tmpl.name(lang),
                                 style = MaterialTheme.typography.bodySmall,
@@ -268,85 +413,6 @@ fun CategoriesScreen(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Browse All 32 Templates
-        item(key = "templates_header") {
-            Spacer(Modifier.height(6.dp))
-            Text(strings.browseTemplatesTitle, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text(strings.searchCategoryHint) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (search.isNotEmpty()) {
-                        IconButton(onClick = { search = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = strings.cancel)
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        items(filteredTemplates, key = { "tmpl_${it.key}" }) { tmpl ->
-            val added = tmpl.key in existingTemplateKeys
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = categoryIcon(tmpl.iconKey),
-                        contentDescription = tmpl.name(lang),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(tmpl.name(lang), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            text = tmpl.units(lang).take(4).joinToString(" • "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (added) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.CheckCircle,
-                                contentDescription = strings.alreadyAdded,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                strings.alreadyAdded,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    } else if (canEdit) {
-                        TextButton(onClick = { onAddTemplateCategory(tmpl) }) {
-                            Text(strings.addToShop)
                         }
                     }
                 }
@@ -422,7 +488,7 @@ private fun CustomCategoryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(strings.addCustomCategory) },
+        title = { Text(strings.addCustomCategory, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -481,6 +547,7 @@ private fun CustomCategoryDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddBusinessDialog(
     strings: AppStrings,
@@ -490,36 +557,67 @@ private fun AddBusinessDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var selectedKey by remember { mutableStateOf("grocery") }
+    var expanded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val selectedCat = BusinessCategoryCatalog.findByKey(selectedKey)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(strings.addBusiness) },
+        title = { Text(strings.addBusiness, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; error = null },
                     label = { Text(strings.businessNameLabel) },
-                    placeholder = { Text(BusinessCategoryCatalog.findByKey(selectedKey).name(lang)) },
+                    placeholder = { Text(selectedCat.name(lang)) },
                     isError = error != null,
                     supportingText = error?.let { msg -> { Text(msg) } },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it },
                 ) {
-                    BusinessCategoryCatalog.categories.take(10).forEach { cat ->
-                        androidx.compose.material3.FilterChip(
-                            selected = selectedKey == cat.key,
-                            onClick = { selectedKey = cat.key },
-                            label = { Text(cat.name(lang)) },
-                        )
+                    OutlinedTextField(
+                        value = selectedCat.name(lang),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(strings.shopCategoryDropdownLabel) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth(),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier
+                            .heightIn(max = 280.dp)
+                            .background(MaterialTheme.colorScheme.surface),
+                    ) {
+                        BusinessCategoryCatalog.categories.forEach { cat ->
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = categoryIcon(cat.iconKey),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                text = { Text(cat.name(lang)) },
+                                onClick = {
+                                    selectedKey = cat.key
+                                    expanded = false
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -24,13 +24,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -55,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.AppLang
+import com.example.data.DailySummaryMetrics
+import com.example.data.MfsMetrics
 import com.example.data.Product
 import com.example.data.ProductWithCost
 import com.example.data.Shop
@@ -83,6 +89,8 @@ fun ProductsScreen(
     allProductsCount: Int,
     products: List<ProductWithCost>,
     metrics: InventoryMetrics,
+    dailySummary: DailySummaryMetrics,
+    mfsMetrics: MfsMetrics,
     searchQuery: String,
     selectedCategoryId: String?,
     stockFilter: StockFilter,
@@ -96,6 +104,10 @@ fun ProductsScreen(
     onStockFilterChange: (StockFilter) -> Unit,
     onDismissGuide: () -> Unit,
     onExitSalesmanPreview: () -> Unit,
+    onOpenMemoFolder: () -> Unit,
+    onOpenIncomeExpenseFolder: () -> Unit,
+    onOpenSalesPurchasesFolder: () -> Unit,
+    onOpenMfsFolder: () -> Unit,
     onAddProduct: () -> Unit,
     onEditProduct: (ProductWithCost) -> Unit,
     onDeleteProduct: (Product) -> Unit,
@@ -129,24 +141,7 @@ fun ProductsScreen(
                 }
             }
 
-            if (showGuide && isOwnerView) {
-                item(key = "guide_card") {
-                    QuickStartGuideCard(strings = strings, onDismiss = onDismissGuide)
-                }
-            }
-
-            // KPI Summary Cards
-            item(key = "kpi_row") {
-                InventoryKpiGrid(
-                    metrics = metrics,
-                    isOwnerView = isOwnerView,
-                    strings = strings,
-                    lang = lang,
-                    onFilterClick = onStockFilterChange,
-                )
-            }
-
-            // Search Bar
+            // Search Bar right below Subscription/Trial Banner
             item(key = "search_bar") {
                 OutlinedTextField(
                     value = searchQuery,
@@ -165,6 +160,38 @@ fun ProductsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("product_search_input"),
+                )
+            }
+
+            // 2x2 Quick-Access Folders Grid directly below Search Bar
+            item(key = "quick_folders_grid") {
+                HomeQuickFoldersGrid(
+                    dailySummary = dailySummary,
+                    mfsMetrics = mfsMetrics,
+                    isOwnerView = isOwnerView,
+                    strings = strings,
+                    lang = lang,
+                    onOpenMemo = onOpenMemoFolder,
+                    onOpenIncomeExpense = onOpenIncomeExpenseFolder,
+                    onOpenSalesPurchases = onOpenSalesPurchasesFolder,
+                    onOpenMfs = onOpenMfsFolder,
+                )
+            }
+
+            if (showGuide && isOwnerView) {
+                item(key = "guide_card") {
+                    QuickStartGuideCard(strings = strings, onDismiss = onDismissGuide)
+                }
+            }
+
+            // KPI Summary Cards
+            item(key = "kpi_row") {
+                InventoryKpiGrid(
+                    metrics = metrics,
+                    isOwnerView = isOwnerView,
+                    strings = strings,
+                    lang = lang,
+                    onFilterClick = onStockFilterChange,
                 )
             }
 
@@ -329,6 +356,140 @@ fun ProductsScreen(
             },
             onDismiss = { pendingDelete = null },
         )
+    }
+}
+
+@Composable
+private fun HomeQuickFoldersGrid(
+    dailySummary: DailySummaryMetrics,
+    mfsMetrics: MfsMetrics,
+    isOwnerView: Boolean,
+    strings: AppStrings,
+    lang: AppLang,
+    onOpenMemo: () -> Unit,
+    onOpenIncomeExpense: () -> Unit,
+    onOpenSalesPurchases: () -> Unit,
+    onOpenMfs: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = strings.foldersSectionTitle,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeFolderCard(
+                icon = Icons.Rounded.ReceiptLong,
+                title = strings.folderMemoTitle,
+                primaryStat = if (isOwnerView) formatTaka(dailySummary.todaySalesPaisa, lang, false) else "—",
+                subStat = "${strings.ieFilterToday}: ${formatNumberForLang(dailySummary.todayMemoCount, lang)}",
+                highlight = true,
+                onClick = onOpenMemo,
+                modifier = Modifier.weight(1f).testTag("home_folder_memo"),
+            )
+            HomeFolderCard(
+                icon = Icons.Rounded.AccountBalance,
+                title = strings.folderIncomeExpenseTitle,
+                primaryStat = if (isOwnerView) "${strings.ieFilterExpense}: ${formatTaka(dailySummary.todayExpensePaisa, lang, false)}" else "—",
+                subStat = if (isOwnerView) "${strings.ieFilterIncome}: ${formatTaka(dailySummary.todayIncomePaisa, lang, false)}" else strings.hiddenForSalesman,
+                highlight = false,
+                onClick = onOpenIncomeExpense,
+                modifier = Modifier.weight(1f).testTag("home_folder_income_expense"),
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeFolderCard(
+                icon = Icons.Rounded.ShoppingBag,
+                title = strings.folderSalesPurchasesTitle,
+                primaryStat = if (isOwnerView) "${strings.spTodaySales}: ${formatTaka(dailySummary.todaySalesPaisa, lang, false)}" else "—",
+                subStat = if (isOwnerView) "${strings.spTodayPurchases}: ${formatTaka(dailySummary.todayPurchasePaisa, lang, false)}" else strings.hiddenForSalesman,
+                highlight = false,
+                onClick = onOpenSalesPurchases,
+                modifier = Modifier.weight(1f).testTag("home_folder_sales_purchases"),
+            )
+            HomeFolderCard(
+                icon = Icons.Rounded.AccountBalanceWallet,
+                title = strings.folderMfsShortTitle,
+                primaryStat = if (isOwnerView) formatTaka(mfsMetrics.totalDuePaisa, lang, false) else "—",
+                subStat = if (isOwnerView) "${strings.mfsKpiDueCustomers}: ${formatNumberForLang(mfsMetrics.dueCustomerCount, lang)}" else strings.hiddenForSalesman,
+                highlight = false,
+                onClick = onOpenMfs,
+                modifier = Modifier.weight(1f).testTag("home_folder_mfs"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeFolderCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    primaryStat: String,
+    subStat: String,
+    highlight: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val fg = if (highlight) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val accent = if (highlight) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    val border = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = bg,
+        border = BorderStroke(1.dp, border),
+        shadowElevation = if (highlight) 2.dp else 1.dp,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (highlight) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
+                            else MaterialTheme.colorScheme.primaryContainer
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = primaryStat,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subStat,
+                style = MaterialTheme.typography.labelSmall,
+                color = fg.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

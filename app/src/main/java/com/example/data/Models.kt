@@ -8,6 +8,7 @@ import com.google.firebase.firestore.ServerTimestamp
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -197,6 +198,147 @@ data class ProductWithCost(
     val cost: ProductCost?,
 )
 
+@Keep
+@IgnoreExtraProperties
+data class MfsCustomer(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val shopId: String = "",
+    val name: String = "",
+    val phone: String? = null,
+    val totalDuePaisa: Long = 0L,
+    val totalVolumePaisa: Long = 0L,
+    val transactionCount: Int = 0,
+    @ServerTimestamp val lastTransactionAt: Timestamp? = null,
+    val notes: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class MfsEntry(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val shopId: String = "",
+    val customerId: String? = null,
+    val customerName: String = "",
+    val customerPhone: String? = null,
+    val service: String = "bkash", // bkash, nagad, rocket, recharge, collection
+    val entryType: String = "cash_in", // cash_in, cash_out, send_money, recharge, bill_pay, due_payment
+    val amountPaisa: Long = 0L,
+    val commissionPaisa: Long = 0L,
+    val paidPaisa: Long = 0L,
+    val duePaisa: Long = 0L,
+    val trxId: String? = null,
+    val note: String? = null,
+    val actorUid: String = "",
+    val actorName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+data class MfsMetrics(
+    val totalDuePaisa: Long = 0L,
+    val dueCustomerCount: Int = 0,
+    val totalVolumePaisa: Long = 0L,
+    val totalCommissionPaisa: Long = 0L,
+    val totalCollectedPaisa: Long = 0L,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class LedgerEntry(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val shopId: String = "",
+    val type: String = "expense", // income, expense
+    val head: String = "",
+    val amountPaisa: Long = 0L,
+    val note: String? = null,
+    val actorUid: String = "",
+    val actorName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class MemoItem(
+    val productId: String = "",
+    val name: String = "",
+    val unit: String = "",
+    val quantity: Double = 1.0,
+    val unitPricePaisa: Long = 0L,
+    val costPricePaisa: Long = 0L,
+    val lineTotalPaisa: Long = 0L,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SalesMemo(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val shopId: String = "",
+    val memoNumber: String = "",
+    val customerId: String? = null,
+    val customerName: String = "",
+    val customerPhone: String? = null,
+    val items: List<MemoItem> = emptyList(),
+    val subtotalPaisa: Long = 0L,
+    val discountPaisa: Long = 0L,
+    val totalPaisa: Long = 0L,
+    val previousDuePaisa: Long = 0L,
+    val paidPaisa: Long = 0L,
+    val duePaisa: Long = 0L,
+    val totalCostPaisa: Long = 0L,
+    val note: String? = null,
+    val actorUid: String = "",
+    val actorName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PurchaseEntry(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val shopId: String = "",
+    val productId: String = "",
+    val productName: String = "",
+    val supplierName: String? = null,
+    val unit: String = "",
+    val quantity: Double = 0.0,
+    val unitCostPaisa: Long = 0L,
+    val totalCostPaisa: Long = 0L,
+    val paidPaisa: Long = 0L,
+    val duePaisa: Long = 0L,
+    val note: String? = null,
+    val actorUid: String = "",
+    val actorName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+data class DailySummaryMetrics(
+    val todaySalesPaisa: Long = 0L,
+    val todayMemoCount: Int = 0,
+    val todayCogsPaisa: Long = 0L,
+    val todayPurchasePaisa: Long = 0L,
+    val todayPurchaseCount: Int = 0,
+    val todayIncomePaisa: Long = 0L,
+    val todayExpensePaisa: Long = 0L,
+    val todayProfitPaisa: Long = 0L,
+    val totalIncomePaisa: Long = 0L,
+    val totalExpensePaisa: Long = 0L,
+    val totalSalesPaisa: Long = 0L,
+    val totalPurchasePaisa: Long = 0L,
+)
+
+fun normalizePhoneDigits(phone: String): String =
+    normalizeDigitsToAscii(phone).filter { it.isDigit() }
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
@@ -302,6 +444,30 @@ fun formatDhakaDateTime(ts: Timestamp?, lang: AppLang): String {
     }
     val raw = fmt.format(date)
     return if (lang == AppLang.BN) raw.toBanglaDigits() else raw
+}
+
+fun formatDhakaDateOnly(ts: Timestamp?, lang: AppLang): String {
+    val date: Date = ts?.toDate() ?: Date()
+    val fmt = SimpleDateFormat("dd MMM yyyy", Locale.US).apply {
+        timeZone = DHAKA_TIME_ZONE
+    }
+    val raw = fmt.format(date)
+    return if (lang == AppLang.BN) raw.toBanglaDigits() else raw
+}
+
+fun isSameDhakaDay(ts: Timestamp?, nowMs: Long = System.currentTimeMillis()): Boolean {
+    val d = ts?.toDate() ?: return true
+    val cal1 = Calendar.getInstance(DHAKA_TIME_ZONE).apply { time = d }
+    val cal2 = Calendar.getInstance(DHAKA_TIME_ZONE).apply { timeInMillis = nowMs }
+    return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) &&
+        cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)
+}
+
+fun generateMemoNumber(): String {
+    val fmt = SimpleDateFormat("yyMMdd", Locale.US).apply { timeZone = DHAKA_TIME_ZONE }
+    val day = fmt.format(Date())
+    val suffix = ((System.currentTimeMillis() % 9000L) + 1000L).toString()
+    return "M-$day-$suffix"
 }
 
 fun computeStockFlags(quantity: Double, lowStockLimit: Double): Pair<Boolean, Boolean> {

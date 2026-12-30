@@ -24,13 +24,14 @@ data class AppStrings(
     // Tabs
     val tabProducts get() = if (bn) "পণ্য" else "Products"
     val tabStock get() = if (bn) "স্টক" else "Stock"
-    val tabCategories get() = if (bn) "ক্যাটাগরি" else "Categories"
+    val tabCategories get() = if (bn) "ফোল্ডার" else "Folders"
     val tabSettings get() = if (bn) "সেটিংস" else "Settings"
 
     // Onboarding
-    val onboardingTitle get() = if (bn) "আপনার ব্যবসার ধরন বেছে নিন" else "Choose your business category"
-    val onboardingSubtitle get() = if (bn) "ক্যাটাগরি অনুযায়ী উপযুক্ত একক, সাব-ক্যাটাগরি ও পণ্যের ঘর তৈরি হবে।" else "Units, sub-categories, and special product fields adapt automatically."
-    val searchCategoryHint get() = if (bn) "ব্যবসার ধরন খুঁজুন (যেমন: মুদি, ফার্মেসি, কাপড়)" else "Search category (e.g. Grocery, Pharmacy, Clothing)"
+    val onboardingTitle get() = if (bn) "দোকানের অ্যাকাউন্ট তৈরি করুন" else "Set up your shop"
+    val onboardingSubtitle get() = if (bn) "আপনার দোকানের নাম ও ধরন নির্বাচন করে আইডি খুলুন।" else "Enter your shop name and pick your shop category from the dropdown."
+    val shopCategoryDropdownLabel get() = if (bn) "দোকান ক্যাটাগরি *" else "Shop Category *"
+    val searchCategoryHint get() = if (bn) "ক্যাটাগরি খুঁজুন..." else "Search category..."
     val noCategoryMatch get() = if (bn) "কোনো ক্যাটাগরি পাওয়া যায়নি" else "No matching categories found"
     val shopSetupTitle get() = if (bn) "দোকানের তথ্য দিন" else "Set up your shop"
     val shopNameLabel get() = if (bn) "দোকানের নাম *" else "Shop Name *"
@@ -40,6 +41,7 @@ data class AppStrings(
     val includedSubCatsLabel get() = if (bn) "সাব-ক্যাটাগরি" else "Default Sub-categories"
     val specialFieldsLabel get() = if (bn) "বিশেষ তথ্য ঘর" else "Tailored Fields"
     val startTrialButton get() = if (bn) "দোকান তৈরি করুন (১৪ দিন ফ্রি)" else "Create Shop (14-Day Free Trial)"
+    val mfsIncludedNotice get() = if (bn) "প্রতিটি দোকানেই বিকাশ, নগদ, রিচার্জ ও বাকি কাস্টমার হিসাব ফোল্ডার স্বয়ংক্রিয়ভাবে থাকবে।" else "Every shop includes a bKash, Nagad, Recharge & Due Customer ledger folder."
 
     // Trial & Role Banners
     fun trialCountdown(days: Int) = if (bn) "ফ্রি ট্রায়াল: আর $days দিন বাকি" else "Free trial: $days days left"
@@ -53,7 +55,7 @@ data class AppStrings(
     val guideTitle get() = if (bn) "সহজ শুরু গাইড" else "Quick Start Guide"
     val guideStep1 get() = if (bn) "১) '+ পণ্য যোগ' বাটনে চাপ দিয়ে নাম, বিক্রয়মূল্য, ক্রয়মূল্য ও স্টক লিখুন।" else "1) Tap '+ Add Product' to enter name, prices, and opening stock."
     val guideStep2 get() = if (bn) "২) 'স্টক' ট্যাব থেকে দ্রুত স্টক বাড়ান বা কমান — প্রতিটি হিসাব অটো সেভ হয়।" else "2) Adjust stock quickly from the Stock tab — every change is logged."
-    val guideStep3 get() = if (bn) "৩) 'ক্যাটাগরি' ট্যাবে নতুন ব্যবসা বা সাব-ক্যাটাগরি যোগ করুন।" else "3) Add extra businesses or custom folders in Categories."
+    val guideStep3 get() = if (bn) "৩) 'ফোল্ডার' ট্যাবে বিকাশ, নগদ, রিচার্জ ও বাকি কাস্টমারের হিসাব রাখুন।" else "3) Manage bKash, Nagad, Recharge & due customers inside Folders."
     val guideDismiss get() = if (bn) "বুঝেছি" else "Got it"
 
     // KPIs
@@ -126,6 +128,10 @@ data class AppStrings(
         "restock" -> if (bn) "স্টক যোগ" else "Restock"
         "adjust_out" -> if (bn) "স্টক কমানো" else "Reduced"
         "set_exact" -> if (bn) "সমন্বয়" else "Adjusted"
+        "sale" -> if (bn) "বিক্রয় (মেমো)" else "Sale (Memo)"
+        "sale_cancel" -> if (bn) "মেমো বাতিল" else "Sale Cancelled"
+        "purchase" -> if (bn) "ক্রয় এন্ট্রি" else "Purchase"
+        "purchase_cancel" -> if (bn) "ক্রয় বাতিল" else "Purchase Cancelled"
         else -> if (bn) "সম্পাদনা" else "Edited"
     }
 
@@ -182,4 +188,156 @@ data class AppStrings(
     val savedSuccess get() = if (bn) "সফলভাবে সংরক্ষিত হয়েছে" else "Saved successfully"
     val deletedSuccess get() = if (bn) "মুছে ফেলা হয়েছে" else "Deleted"
     val offlineReadyLabel get() = if (bn) "অফলাইন সাপোর্ট চালু" else "Offline-ready"
+
+    // bKash, Nagad, Rocket, Recharge & Due Customers Folder
+    val mfsFolderTitle get() = if (bn) "বিকাশ • নগদ • রিচার্জ" else "bKash • Nagad • Recharge"
+    val mfsFolderSubtitle get() = if (bn) "লেনদেন, কমিশন ও বাকি কাস্টমারের সম্পূর্ণ হিসাব ফোল্ডার" else "Transactions, commissions & customer due ledger"
+    val mfsOpenFolder get() = if (bn) "ফোল্ডার খুলুন" else "Open Folder"
+    val mfsAddEntry get() = if (bn) "নতুন হিসাব" else "New Entry"
+    val mfsTransactionsTab get() = if (bn) "লেনদেন" else "Transactions"
+    val mfsDueCustomersTab get() = if (bn) "বাকি কাস্টমার" else "Due Customers"
+    val mfsKpiTotalDue get() = if (bn) "মোট বাকি" else "Total Due"
+    val mfsKpiDueCustomers get() = if (bn) "বাকি কাস্টমার" else "Due Customers"
+    val mfsKpiVolume get() = if (bn) "মোট লেনদেন" else "Total Volume"
+    val mfsKpiCommission get() = if (bn) "মোট কমিশন" else "Commission"
+    val mfsKpiCollected get() = if (bn) "বাকি আদায়" else "Collected"
+    val mfsServiceBkash get() = if (bn) "বিকাশ" else "bKash"
+    val mfsServiceNagad get() = if (bn) "নগদ" else "Nagad"
+    val mfsServiceRocket get() = if (bn) "রকেট" else "Rocket"
+    val mfsServiceRecharge get() = if (bn) "রিচার্জ" else "Recharge"
+    val mfsServiceCollection get() = if (bn) "বাকি জমা" else "Due Paid"
+    val mfsTypeCashIn get() = if (bn) "ক্যাশ ইন" else "Cash In"
+    val mfsTypeCashOut get() = if (bn) "ক্যাশ আউট" else "Cash Out"
+    val mfsTypeSendMoney get() = if (bn) "সেন্ড মানি" else "Send Money"
+    val mfsTypeRecharge get() = if (bn) "মোবাইল রিচার্জ" else "Recharge"
+    val mfsTypeBillPay get() = if (bn) "বিল পে" else "Bill Pay"
+    val mfsTypeDuePayment get() = if (bn) "বাকি পরিশোধ" else "Due Payment"
+    val mfsPayCash get() = if (bn) "নগদ" else "Cash"
+    val mfsPayDue get() = if (bn) "বাকি" else "Due"
+    val mfsPayPartial get() = if (bn) "আংশিক" else "Partial"
+    val mfsCustomerNameLabel get() = if (bn) "কাস্টমারের নাম *" else "Customer Name *"
+    val mfsCustomerPhoneLabel get() = if (bn) "মোবাইল নম্বর" else "Mobile Number"
+    val mfsAmountLabel get() = if (bn) "টাকার পরিমাণ (৳) *" else "Amount (৳) *"
+    val mfsCommissionLabel get() = if (bn) "কমিশন / চার্জ (৳)" else "Commission / Charge (৳)"
+    val mfsPaidNowLabel get() = if (bn) "এখন জমা (৳)" else "Paid Now (৳)"
+    val mfsTrxIdLabel get() = if (bn) "TrxID (ঐচ্ছিক)" else "TrxID (Optional)"
+    val mfsNoteLabel get() = if (bn) "নোট (ঐচ্ছিক)" else "Note (Optional)"
+    val mfsCollectDueButton get() = if (bn) "জমা নিন" else "Collect"
+    val mfsCollectDueTitle get() = if (bn) "বাকি জমা নিন" else "Collect Due Payment"
+    val mfsSmsReminder get() = if (bn) "SMS" else "SMS"
+    val mfsWhatsAppReminder get() = if (bn) "WhatsApp" else "WhatsApp"
+    val mfsEmptyEntries get() = if (bn) "এখনো কোনো লেনদেন নেই। '+ নতুন হিসাব' চাপুন।" else "No transactions yet. Tap '+ New Entry' to add one."
+    val mfsEmptyCustomers get() = if (bn) "কোনো বাকি কাস্টমার নেই।" else "No customers with due balance."
+    val mfsDeleteEntryConfirm get() = if (bn) "এই হিসাবটি মুছে দিলে কাস্টমারের বাকিও স্বয়ংক্রিয়ভাবে আপডেট হবে।" else "Deleting this entry will automatically reverse its effect on customer due."
+    val mfsSearchCustomerHint get() = if (bn) "কাস্টমারের নাম বা নম্বর খুঁজুন" else "Search customer name or phone"
+    val mfsOwnerOnlyNote get() = if (bn) "বিকাশ, নগদ, রিচার্জ ও বাকি হিসাব কেবল মালিক দেখতে পারবেন।" else "bKash, Nagad, Recharge & due accounts are restricted to the owner."
+    val mfsErrPaidExceeds get() = if (bn) "জমার পরিমাণ মোট টাকার চেয়ে বেশি হতে পারবে না" else "Paid amount cannot exceed total amount"
+
+    fun mfsServiceLabel(service: String): String = when (service) {
+        "bkash" -> mfsServiceBkash
+        "nagad" -> mfsServiceNagad
+        "rocket" -> mfsServiceRocket
+        "recharge" -> mfsServiceRecharge
+        "collection" -> mfsServiceCollection
+        "memo" -> if (bn) "মেমো" else "Memo"
+        "opening" -> if (bn) "পূর্বের বাকি" else "Opening Due"
+        else -> service
+    }
+
+    fun mfsEntryTypeLabel(type: String): String = when (type) {
+        "cash_in" -> mfsTypeCashIn
+        "cash_out" -> mfsTypeCashOut
+        "send_money" -> mfsTypeSendMoney
+        "recharge" -> mfsTypeRecharge
+        "bill_pay" -> mfsTypeBillPay
+        "due_payment" -> mfsTypeDuePayment
+        "opening_due" -> if (bn) "পূর্বের বাকি" else "Previous Due"
+        "memo_sale" -> if (bn) "মেমো বিক্রয়" else "Memo Sale"
+        else -> type
+    }
+
+    fun dueReminderText(shopName: String, customerName: String, dueFormatted: String): String =
+        if (bn) {
+            "আসসালামু আলাইকুম $customerName, \"$shopName\" দোকানে আপনার মোট বাকি $dueFormatted। সুবিধামতো পরিশোধ করার অনুরোধ রইল। ধন্যবাদ।"
+        } else {
+            "Assalamu Alaikum $customerName, you have a pending due of $dueFormatted at \"$shopName\". Please clear it at your convenience. Thank you."
+        }
+
+    // Home Quick-Access Folders
+    val foldersSectionTitle get() = if (bn) "হিসাব ও ফোল্ডার" else "Folders & Daily Accounts"
+    val folderMemoTitle get() = if (bn) "মেমো (রসিদ)" else "Memo (Receipt)"
+    val folderIncomeExpenseTitle get() = if (bn) "আয় ও ব্যয়" else "Income & Expense"
+    val folderSalesPurchasesTitle get() = if (bn) "আজকের ক্রয়-বিক্রয়" else "Sales & Purchases"
+    val folderMfsShortTitle get() = if (bn) "বিকাশ • নগদ ও বাকি" else "MFS & Due"
+
+    // Customer Ledger & Previous Due
+    val addCustomerBtn get() = if (bn) "+ কাস্টমার যোগ" else "+ Add Customer"
+    val addCustomerDialogTitle get() = if (bn) "নতুন বাকি কাস্টমার যোগ করুন" else "Add Due Customer"
+    val previousDueLabel get() = if (bn) "পূর্বের বাকি (৳)" else "Previous Due (৳)"
+    val ledgerBtn get() = if (bn) "লেজার" else "Ledger"
+    val ledgerTitle get() = if (bn) "কাস্টমার লেজার" else "Customer Ledger"
+    val printLedgerBtn get() = if (bn) "প্রিন্ট লেজার" else "Print Ledger"
+    val runningBalanceLabel get() = if (bn) "ব্যালেন্স" else "Balance"
+    val noLedgerEntries get() = if (bn) "এই কাস্টমারের এখনো কোনো লেনদেন নেই।" else "No ledger entries for this customer yet."
+    val autoTotalDueLabel get() = if (bn) "সর্বমোট বাকি (অটো)" else "Total Due (Auto)"
+
+    // Memo / POS Receipt & Barcode Scanner
+    val memoNewTab get() = if (bn) "নতুন মেমো" else "New Memo"
+    val memoHistoryTab get() = if (bn) "মেমো ইতিহাস" else "History"
+    val memoScanBarcodeBtn get() = if (bn) "বারকোড স্ক্যান" else "Scan Barcode"
+    val memoAddManualBtn get() = if (bn) "পণ্য যোগ (ম্যানুয়াল)" else "Add Item (Manual)"
+    val memoCustomItemTab get() = if (bn) "কাস্টম পণ্য" else "Custom Item"
+    val memoPickProductTab get() = if (bn) "তালিকা থেকে" else "From List"
+    val memoSubtotal get() = if (bn) "মোট মূল্য" else "Subtotal"
+    val memoDiscountLabel get() = if (bn) "ছাড় (৳)" else "Discount (৳)"
+    val memoNetTotal get() = if (bn) "বিল মোট" else "Net Bill"
+    val memoGrandTotalWithPrev get() = if (bn) "পূর্বের বাকিসহ মোট" else "Grand Total (incl. prev)"
+    val memoSaveAndPrintBtn get() = if (bn) "সেভ ও প্রিন্ট মেমো" else "Save & Print Memo"
+    val memoSaveOnlyBtn get() = if (bn) "শুধু সেভ" else "Save Only"
+    val memoPrintBtn get() = if (bn) "প্রিন্ট রসিদ" else "Print Receipt"
+    val memoEmptyCart get() = if (bn) "বারকোড স্ক্যান করুন অথবা ম্যানুয়ালি পণ্য যোগ করে মেমো তৈরি করুন।" else "Scan a barcode or manually add products to build a memo."
+    val memoEmptyHistory get() = if (bn) "এখনো কোনো মেমো তৈরি হয়নি।" else "No memos created yet."
+    val memoCancelConfirm get() = if (bn) "এই মেমোটি বাতিল করলে পণ্যের স্টক এবং কাস্টমারের বাকি আগের অবস্থায় ফিরে যাবে।" else "Cancelling this memo restores product stock and reverses customer due."
+    val memoCustomerOptionalHint get() = if (bn) "কাস্টমারের নাম (যেমন: সাধারণ ক্রেতা)" else "Customer name (e.g. Walk-in)"
+    val memoWalkInDefault get() = if (bn) "নগদ ক্রেতা" else "Walk-in Customer"
+    val scanTitle get() = if (bn) "বারকোড / QR স্ক্যান করুন" else "Scan Barcode / QR"
+    val scanInstruction get() = if (bn) "পণ্যের বারকোডের ওপর ক্যামেরা ধরুন — অটোমেটিক মেমোতে যোগ হবে।" else "Point camera at a product barcode — it adds automatically."
+    val scanPermissionNeeded get() = if (bn) "বারকোড স্ক্যান করতে ক্যামেরার অনুমতি দিন।" else "Camera permission is required to scan barcodes."
+    val scanAllowCamera get() = if (bn) "ক্যামেরা চালু করুন" else "Allow Camera"
+    fun scanAddedToast(name: String) = if (bn) "যোগ হয়েছে: $name" else "Added: $name"
+    fun scanUnknownTitle(code: String) = if (bn) "অজানা বারকোড: $code" else "Unknown Barcode: $code"
+    val scanUnknownSubtitle get() = if (bn) "এই কোডের পণ্য তালিকায় নেই। ম্যানুয়ালি মেমোতে যোগ করবেন?" else "Not found in your catalog. Add it manually to this memo?"
+    val scanAddManually get() = if (bn) "ম্যানুয়ালি যোগ করুন" else "Add Manually"
+    val itemNameLabel get() = if (bn) "পণ্যের নাম *" else "Item Name *"
+    val unitPriceLabel get() = if (bn) "দাম (৳) *" else "Unit Price (৳) *"
+    val qtyShortLabel get() = if (bn) "পরিমাণ" else "Qty"
+    val printReportBtn get() = if (bn) "প্রিন্ট রিপোর্ট" else "Print Report"
+
+    // Income & Expense Folder
+    val ieTodayIncome get() = if (bn) "আজকের আয়" else "Today's Income"
+    val ieTodayExpense get() = if (bn) "আজকের ব্যয়" else "Today's Expense"
+    val ieTodayProfit get() = if (bn) "আজকের নিট লাভ" else "Today's Net Profit"
+    val ieFilterToday get() = if (bn) "আজ" else "Today"
+    val ieFilterAll get() = if (bn) "সব" else "All"
+    val ieFilterIncome get() = if (bn) "আয়" else "Income"
+    val ieFilterExpense get() = if (bn) "ব্যয়" else "Expense"
+    val ieAddEntry get() = if (bn) "আয়/ব্যয় যোগ" else "Add Entry"
+    val ieHeadLabel get() = if (bn) "খাত / বিবরণ *" else "Category / Head *"
+    val ieEmpty get() = if (bn) "কোনো আয় বা ব্যয়ের হিসাব নেই।" else "No income or expense records yet."
+    val ieDeleteConfirm get() = if (bn) "এই আয়/ব্যয়ের হিসাবটি মুছে ফেলবেন?" else "Delete this income/expense record?"
+    val ieExpenseHeads get() = if (bn) listOf("শ্রমিকের বেতন", "দোকান ভাড়া", "বিদ্যুৎ বিল", "পরিবহন", "নাস্তা/আপ্যায়ন", "অন্যান্য ব্যয়") else listOf("Wages", "Shop Rent", "Electricity", "Transport", "Snacks", "Other Expense")
+    val ieIncomeHeads get() = if (bn) listOf("কমিশন আয়", "ভাড়া আয়", "পুরাতন মালামাল বিক্রি", "অন্যান্য আয়") else listOf("Commission", "Rental Income", "Scrap Sale", "Other Income")
+
+    // Today's Sales & Purchases Folder
+    val spTodaySales get() = if (bn) "আজকের বিক্রয়" else "Today's Sales"
+    val spTodayPurchases get() = if (bn) "আজকের ক্রয়" else "Today's Purchases"
+    val spSalesTab get() = if (bn) "বিক্রয় (মেমো)" else "Sales (Memos)"
+    val spPurchasesTab get() = if (bn) "ক্রয় এন্ট্রি" else "Purchases"
+    val spAddPurchase get() = if (bn) "ক্রয় এন্ট্রি" else "Add Purchase"
+    val spSelectProduct get() = if (bn) "পণ্য নির্বাচন করুন *" else "Select Product *"
+    val spUnitCostLabel get() = if (bn) "ক্রয় দর (প্রতি একক ৳) *" else "Unit Cost (৳) *"
+    val spEmptyPurchases get() = if (bn) "এখনো কোনো ক্রয় এন্ট্রি নেই।" else "No purchase entries yet."
+    val spDeletePurchaseConfirm get() = if (bn) "এই ক্রয় এন্ট্রি মুছলে স্টক কমে যাবে।" else "Deleting this purchase reduces product stock."
+    val spNoProductsForPurchase get() = if (bn) "ক্রয় এন্ট্রি করার আগে প্রথমে পণ্য যোগ করুন।" else "Add a product first before logging a purchase."
+    val spSupplierDue get() = if (bn) "মহাজন বাকি" else "Supplier Due"
 }

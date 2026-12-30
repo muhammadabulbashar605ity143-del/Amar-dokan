@@ -76,9 +76,13 @@ import com.example.ui.components.LanguageToggleButton
 import com.example.ui.i18n.AppStrings
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CategoriesScreen
+import com.example.ui.screens.IncomeExpenseScreen
+import com.example.ui.screens.MemoScreen
+import com.example.ui.screens.MfsAccountsScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProductFormScreen
 import com.example.ui.screens.ProductsScreen
+import com.example.ui.screens.SalesPurchasesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StockAdjustDialog
 import com.example.ui.screens.StockScreen
@@ -185,6 +189,13 @@ private fun AuthenticatedShopShell(
     val filteredProducts by viewModel.filteredProducts.collectAsStateWithLifecycle()
     val metrics by viewModel.inventoryMetrics.collectAsStateWithLifecycle()
     val stockLogsState by viewModel.stockLogsState.collectAsStateWithLifecycle()
+    val mfsCustomersState by viewModel.mfsCustomersState.collectAsStateWithLifecycle()
+    val mfsEntriesState by viewModel.mfsEntriesState.collectAsStateWithLifecycle()
+    val mfsMetrics by viewModel.mfsMetrics.collectAsStateWithLifecycle()
+    val ledgerEntriesState by viewModel.ledgerEntriesState.collectAsStateWithLifecycle()
+    val memosState by viewModel.memosState.collectAsStateWithLifecycle()
+    val purchasesState by viewModel.purchasesState.collectAsStateWithLifecycle()
+    val dailySummary by viewModel.dailySummaryMetrics.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsStateWithLifecycle()
     val stockFilter by viewModel.stockFilter.collectAsStateWithLifecycle()
@@ -262,6 +273,178 @@ private fun AuthenticatedShopShell(
     var showProductForm by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<ProductWithCost?>(null) }
     var quickAdjustTarget by remember { mutableStateOf<Product?>(null) }
+    var showMfsFolder by remember { mutableStateOf(false) }
+    var showMemoFolder by remember { mutableStateOf(false) }
+    var showIncomeExpenseFolder by remember { mutableStateOf(false) }
+    var showSalesPurchasesFolder by remember { mutableStateOf(false) }
+
+    val mfsCustomers = (mfsCustomersState as? UiState.Success)?.data.orEmpty()
+    val mfsEntries = (mfsEntriesState as? UiState.Success)?.data.orEmpty()
+    val ledgerEntries = (ledgerEntriesState as? UiState.Success)?.data.orEmpty()
+    val memos = (memosState as? UiState.Success)?.data.orEmpty()
+    val purchases = (purchasesState as? UiState.Success)?.data.orEmpty()
+    val productsList = (productsWithCostState as? UiState.Success)?.data.orEmpty()
+
+    if (showMemoFolder) {
+        MemoScreen(
+            shop = shop,
+            products = productsList,
+            customers = mfsCustomers,
+            memos = memos,
+            isOwnerView = isOwnerView,
+            isBusy = isBusy,
+            strings = strings,
+            lang = lang,
+            snackbarHostState = snackbarHostState,
+            onBack = { showMemoFolder = false },
+            onCreateMemo = { custName, custPhone, items, discount, paid, note, done ->
+                viewModel.createMemo(
+                    shopId = shop.id,
+                    customerName = custName,
+                    customerPhone = custPhone,
+                    items = items,
+                    discountPaisa = discount,
+                    paidPaisa = paid,
+                    note = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onDeleteMemo = { memo ->
+                viewModel.deleteMemo(shop.id, memo, strings.deletedSuccess, strings.errGenericSave)
+            },
+        )
+        return
+    }
+
+    if (showIncomeExpenseFolder) {
+        IncomeExpenseScreen(
+            shop = shop,
+            entries = ledgerEntries,
+            summary = dailySummary,
+            isOwnerView = isOwnerView,
+            isBusy = isBusy,
+            strings = strings,
+            lang = lang,
+            snackbarHostState = snackbarHostState,
+            onBack = { showIncomeExpenseFolder = false },
+            onAddEntry = { type, head, amt, note, done ->
+                viewModel.addLedgerEntry(
+                    shopId = shop.id,
+                    type = type,
+                    head = head,
+                    amountPaisa = amt,
+                    note = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onDeleteEntry = { e ->
+                viewModel.deleteLedgerEntry(shop.id, e.id, strings.deletedSuccess, strings.errGenericSave)
+            },
+        )
+        return
+    }
+
+    if (showSalesPurchasesFolder) {
+        SalesPurchasesScreen(
+            shop = shop,
+            products = productsList,
+            memos = memos,
+            purchases = purchases,
+            summary = dailySummary,
+            isOwnerView = isOwnerView,
+            isBusy = isBusy,
+            strings = strings,
+            lang = lang,
+            snackbarHostState = snackbarHostState,
+            onBack = { showSalesPurchasesFolder = false },
+            onOpenMemoFolder = {
+                showSalesPurchasesFolder = false
+                showMemoFolder = true
+            },
+            onAddPurchase = { pwc, qty, unitCost, supplier, paid, note, done ->
+                viewModel.addPurchase(
+                    shopId = shop.id,
+                    productWithCost = pwc,
+                    quantity = qty,
+                    unitCostPaisa = unitCost,
+                    supplierName = supplier,
+                    paidPaisa = paid,
+                    note = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onDeletePurchase = { pur ->
+                viewModel.deletePurchase(shop.id, pur, strings.deletedSuccess, strings.errGenericSave)
+            },
+        )
+        return
+    }
+
+    if (showMfsFolder) {
+        MfsAccountsScreen(
+            shop = shop,
+            customers = mfsCustomers,
+            entries = mfsEntries,
+            metrics = mfsMetrics,
+            isOwnerView = isOwnerView,
+            isBusy = isBusy,
+            strings = strings,
+            lang = lang,
+            snackbarHostState = snackbarHostState,
+            onBack = { showMfsFolder = false },
+            onAddEntry = { name, phone, svc, type, amt, comm, paid, due, trxId, note, done ->
+                viewModel.addMfsEntry(
+                    shopId = shop.id,
+                    customerName = name,
+                    customerPhone = phone,
+                    service = svc,
+                    entryType = type,
+                    amountPaisa = amt,
+                    commissionPaisa = comm,
+                    paidPaisa = paid,
+                    duePaisa = due,
+                    trxId = trxId,
+                    note = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onCollectDue = { cust, collectPaisa, note, done ->
+                viewModel.collectMfsDue(
+                    shopId = shop.id,
+                    customer = cust,
+                    collectPaisa = collectPaisa,
+                    note = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onAddCustomer = { name, phone, prevDue, note, done ->
+                viewModel.addCustomerWithOpeningDue(
+                    shopId = shop.id,
+                    name = name,
+                    phone = phone,
+                    previousDuePaisa = prevDue,
+                    note = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onDeleteEntry = { entry ->
+                viewModel.deleteMfsEntry(shop.id, entry, strings.deletedSuccess, strings.errGenericSave)
+            },
+        )
+        return
+    }
 
     if (showProductForm) {
         ProductFormScreen(
@@ -442,7 +625,7 @@ private fun AuthenticatedShopShell(
                     }
                 },
                 floatingActionButton = {
-                    if (activeTab == AppTab.PRODUCTS && canEdit) {
+                    if (activeTab == AppTab.PRODUCTS && canEdit && allProductsCount > 0) {
                         ExtendedFloatingActionButton(
                             onClick = {
                                 editingProduct = null
@@ -467,6 +650,8 @@ private fun AuthenticatedShopShell(
                             allProductsCount = allProductsCount,
                             products = filteredProducts,
                             metrics = metrics,
+                            dailySummary = dailySummary,
+                            mfsMetrics = mfsMetrics,
                             searchQuery = searchQuery,
                             selectedCategoryId = selectedCategoryId,
                             stockFilter = stockFilter,
@@ -480,6 +665,10 @@ private fun AuthenticatedShopShell(
                             onStockFilterChange = viewModel::setStockFilter,
                             onDismissGuide = { onSetGuideDismissed(true) },
                             onExitSalesmanPreview = { viewModel.setPreviewAsSalesman(false) },
+                            onOpenMemoFolder = { showMemoFolder = true },
+                            onOpenIncomeExpenseFolder = { showIncomeExpenseFolder = true },
+                            onOpenSalesPurchasesFolder = { showSalesPurchasesFolder = true },
+                            onOpenMfsFolder = { showMfsFolder = true },
                             onAddProduct = {
                                 editingProduct = null
                                 showProductForm = true
@@ -521,12 +710,11 @@ private fun AuthenticatedShopShell(
                             shop = shop,
                             categories = categories,
                             businesses = businesses,
+                            mfsMetrics = mfsMetrics,
                             isOwnerView = isOwnerView,
                             strings = strings,
                             lang = lang,
-                            onAddTemplateCategory = { tmpl ->
-                                viewModel.addCategoryFromTemplate(shop.id, tmpl, lang, strings.savedSuccess, strings.errGenericSave)
-                            },
+                            onOpenMfsFolder = { showMfsFolder = true },
                             onAddCustomCategory = { bn, en, units, subs ->
                                 viewModel.addCustomCategory(shop.id, bn, en, units, subs, strings.savedSuccess, strings.errGenericSave) {}
                             },

@@ -6,9 +6,17 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AppLang
 import com.example.data.BusinessCategoryTemplate
 import com.example.data.BusinessUnit
+import com.example.data.DailySummaryMetrics
+import com.example.data.LedgerEntry
+import com.example.data.MemoItem
+import com.example.data.MfsCustomer
+import com.example.data.MfsEntry
+import com.example.data.MfsMetrics
 import com.example.data.Product
 import com.example.data.ProductCost
 import com.example.data.ProductWithCost
+import com.example.data.PurchaseEntry
+import com.example.data.SalesMemo
 import com.example.data.Shop
 import com.example.data.ShopCategory
 import com.example.data.ShopMember
@@ -17,6 +25,7 @@ import com.example.data.StockFilter
 import com.example.data.StockLog
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.data.isSameDhakaDay
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -221,6 +230,103 @@ class MainViewModel(
                 .unwrapFirestoreErrors("stock_logs")
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val mfsCustomersState: StateFlow<UiState<List<MfsCustomer>>> = activeShopIdFlow
+        .flatMapLatest { shopId ->
+            if (shopId == null) flowOf(UiState.Success(emptyList()))
+            else repository.observeMfsCustomers(shopId, currentUserId)
+                .map<List<MfsCustomer>, UiState<List<MfsCustomer>>> { UiState.Success(it) }
+                .unwrapFirestoreErrors("mfs_customers")
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val mfsEntriesState: StateFlow<UiState<List<MfsEntry>>> = activeShopIdFlow
+        .flatMapLatest { shopId ->
+            if (shopId == null) flowOf(UiState.Success(emptyList()))
+            else repository.observeMfsEntries(shopId, currentUserId)
+                .map<List<MfsEntry>, UiState<List<MfsEntry>>> { UiState.Success(it) }
+                .unwrapFirestoreErrors("mfs_entries")
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val mfsMetrics: StateFlow<MfsMetrics> = combine(mfsCustomersState, mfsEntriesState) { custState, entryState ->
+        val customers = (custState as? UiState.Success)?.data.orEmpty()
+        val entries = (entryState as? UiState.Success)?.data.orEmpty()
+        val totalDue = customers.sumOf { it.totalDuePaisa }
+        val dueCustomers = customers.count { it.totalDuePaisa > 0L }
+        val totalVolume = entries.filter { it.entryType != "due_payment" }.sumOf { it.amountPaisa }
+        val totalComm = entries.sumOf { it.commissionPaisa }
+        val totalCollected = entries.filter { it.entryType == "due_payment" }.sumOf { it.amountPaisa }
+        MfsMetrics(
+            totalDuePaisa = totalDue,
+            dueCustomerCount = dueCustomers,
+            totalVolumePaisa = totalVolume,
+            totalCommissionPaisa = totalComm,
+            totalCollectedPaisa = totalCollected,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), MfsMetrics())
+
+    val ledgerEntriesState: StateFlow<UiState<List<LedgerEntry>>> = activeShopIdFlow
+        .flatMapLatest { shopId ->
+            if (shopId == null) flowOf(UiState.Success(emptyList()))
+            else repository.observeLedgerEntries(shopId, currentUserId)
+                .map<List<LedgerEntry>, UiState<List<LedgerEntry>>> { UiState.Success(it) }
+                .unwrapFirestoreErrors("ledger_entries")
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val memosState: StateFlow<UiState<List<SalesMemo>>> = activeShopIdFlow
+        .flatMapLatest { shopId ->
+            if (shopId == null) flowOf(UiState.Success(emptyList()))
+            else repository.observeMemos(shopId, currentUserId)
+                .map<List<SalesMemo>, UiState<List<SalesMemo>>> { UiState.Success(it) }
+                .unwrapFirestoreErrors("memos")
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val purchasesState: StateFlow<UiState<List<PurchaseEntry>>> = activeShopIdFlow
+        .flatMapLatest { shopId ->
+            if (shopId == null) flowOf(UiState.Success(emptyList()))
+            else repository.observePurchases(shopId, currentUserId)
+                .map<List<PurchaseEntry>, UiState<List<PurchaseEntry>>> { UiState.Success(it) }
+                .unwrapFirestoreErrors("purchases")
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val dailySummaryMetrics: StateFlow<DailySummaryMetrics> = combine(
+        memosState,
+        purchasesState,
+        ledgerEntriesState,
+    ) { mState, pState, lState ->
+        val memos = (mState as? UiState.Success)?.data.orEmpty()
+        val purchases = (pState as? UiState.Success)?.data.orEmpty()
+        val ledger = (lState as? UiState.Success)?.data.orEmpty()
+
+        val now = System.currentTimeMillis()
+        val todayMemos = memos.filter { isSameDhakaDay(it.createdAt, now) }
+        val todayPurchases = purchases.filter { isSameDhakaDay(it.createdAt, now) }
+        val todayLedger = ledger.filter { isSameDhakaDay(it.createdAt, now) }
+
+        val todaySales = todayMemos.sumOf { it.totalPaisa }
+        val todayCogs = todayMemos.sumOf { it.totalCostPaisa }
+        val todayIncome = todayLedger.filter { it.type == "income" }.sumOf { it.amountPaisa }
+        val todayExpense = todayLedger.filter { it.type == "expense" }.sumOf { it.amountPaisa }
+
+        DailySummaryMetrics(
+            todaySalesPaisa = todaySales,
+            todayMemoCount = todayMemos.size,
+            todayCogsPaisa = todayCogs,
+            todayPurchasePaisa = todayPurchases.sumOf { it.totalCostPaisa },
+            todayPurchaseCount = todayPurchases.size,
+            todayIncomePaisa = todayIncome,
+            todayExpensePaisa = todayExpense,
+            todayProfitPaisa = (todaySales - todayCogs - todayExpense + todayIncome),
+            totalIncomePaisa = ledger.filter { it.type == "income" }.sumOf { it.amountPaisa },
+            totalExpensePaisa = ledger.filter { it.type == "expense" }.sumOf { it.amountPaisa },
+            totalSalesPaisa = memos.sumOf { it.totalPaisa },
+            totalPurchasePaisa = purchases.sumOf { it.totalCostPaisa },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DailySummaryMetrics())
 
     fun setSearchQuery(q: String) {
         _searchQuery.value = q
@@ -464,6 +570,246 @@ class MainViewModel(
     fun deleteSalesman(shopId: String, memberId: String, successMsg: String, errorFallback: String) {
         viewModelScope.launch {
             val res = repository.deleteMember(shopId, memberId)
+            res.onSuccess { _toastMessage.tryEmit(successMsg) }
+                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: errorFallback) }
+        }
+    }
+
+    fun addMfsEntry(
+        shopId: String,
+        customerName: String,
+        customerPhone: String?,
+        service: String,
+        entryType: String,
+        amountPaisa: Long,
+        commissionPaisa: Long,
+        paidPaisa: Long,
+        duePaisa: Long,
+        trxId: String?,
+        note: String?,
+        successMsg: String,
+        errorFallback: String,
+        onDone: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val existing = (mfsCustomersState.value as? UiState.Success)?.data.orEmpty()
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.addMfsEntryAtomic(
+                shopId = shopId,
+                existingCustomers = existing,
+                customerName = customerName,
+                customerPhone = customerPhone,
+                service = service,
+                entryType = entryType,
+                amountPaisa = amountPaisa,
+                commissionPaisa = commissionPaisa,
+                paidPaisa = paidPaisa,
+                duePaisa = duePaisa,
+                trxId = trxId,
+                note = note,
+                actorName = actorName,
+            )
+            _isBusy.value = false
+            res.onSuccess {
+                _toastMessage.tryEmit(successMsg)
+                onDone()
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun collectMfsDue(
+        shopId: String,
+        customer: MfsCustomer,
+        collectPaisa: Long,
+        note: String?,
+        successMsg: String,
+        errorFallback: String,
+        onDone: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.collectMfsDueAtomic(shopId, customer, collectPaisa, note, actorName)
+            _isBusy.value = false
+            res.onSuccess {
+                _toastMessage.tryEmit(successMsg)
+                onDone()
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun deleteMfsEntry(shopId: String, entry: MfsEntry, successMsg: String, errorFallback: String) {
+        viewModelScope.launch {
+            val customers = (mfsCustomersState.value as? UiState.Success)?.data.orEmpty()
+            val linked = entry.customerId?.let { id -> customers.firstOrNull { it.id == id } }
+            val res = repository.deleteMfsEntryAtomic(shopId, entry, linked)
+            res.onSuccess { _toastMessage.tryEmit(successMsg) }
+                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: errorFallback) }
+        }
+    }
+
+    fun addCustomerWithOpeningDue(
+        shopId: String,
+        name: String,
+        phone: String?,
+        previousDuePaisa: Long,
+        note: String?,
+        successMsg: String,
+        errorFallback: String,
+        onDone: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val existing = (mfsCustomersState.value as? UiState.Success)?.data.orEmpty()
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.addCustomerWithOpeningDueAtomic(
+                shopId = shopId,
+                existingCustomers = existing,
+                name = name,
+                phone = phone,
+                previousDuePaisa = previousDuePaisa,
+                note = note,
+                actorName = actorName,
+            )
+            _isBusy.value = false
+            res.onSuccess {
+                _toastMessage.tryEmit(successMsg)
+                onDone()
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun addLedgerEntry(
+        shopId: String,
+        type: String,
+        head: String,
+        amountPaisa: Long,
+        note: String?,
+        successMsg: String,
+        errorFallback: String,
+        onDone: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.addLedgerEntry(shopId, type, head, amountPaisa, note, actorName)
+            _isBusy.value = false
+            res.onSuccess {
+                _toastMessage.tryEmit(successMsg)
+                onDone()
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun deleteLedgerEntry(shopId: String, entryId: String, successMsg: String, errorFallback: String) {
+        viewModelScope.launch {
+            val res = repository.deleteLedgerEntry(shopId, entryId)
+            res.onSuccess { _toastMessage.tryEmit(successMsg) }
+                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: errorFallback) }
+        }
+    }
+
+    fun createMemo(
+        shopId: String,
+        customerName: String,
+        customerPhone: String?,
+        items: List<MemoItem>,
+        discountPaisa: Long,
+        paidPaisa: Long,
+        note: String?,
+        successMsg: String,
+        errorFallback: String,
+        onDone: (SalesMemo) -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val existingProducts = (productsWithCostState.value as? UiState.Success)?.data.orEmpty()
+            val existingCustomers = (mfsCustomersState.value as? UiState.Success)?.data.orEmpty()
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.createMemoAtomic(
+                shopId = shopId,
+                existingProducts = existingProducts,
+                existingCustomers = existingCustomers,
+                customerName = customerName,
+                customerPhone = customerPhone,
+                items = items,
+                discountPaisa = discountPaisa,
+                paidPaisa = paidPaisa,
+                note = note,
+                actorName = actorName,
+            )
+            _isBusy.value = false
+            res.onSuccess { memo ->
+                _toastMessage.tryEmit(successMsg)
+                onDone(memo)
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun deleteMemo(shopId: String, memo: SalesMemo, successMsg: String, errorFallback: String) {
+        viewModelScope.launch {
+            val existingProducts = (productsWithCostState.value as? UiState.Success)?.data.orEmpty()
+            val existingCustomers = (mfsCustomersState.value as? UiState.Success)?.data.orEmpty()
+            val existingEntries = (mfsEntriesState.value as? UiState.Success)?.data.orEmpty()
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.deleteMemoAtomic(shopId, memo, existingProducts, existingCustomers, existingEntries, actorName)
+            res.onSuccess { _toastMessage.tryEmit(successMsg) }
+                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: errorFallback) }
+        }
+    }
+
+    fun addPurchase(
+        shopId: String,
+        productWithCost: ProductWithCost,
+        quantity: Double,
+        unitCostPaisa: Long,
+        supplierName: String?,
+        paidPaisa: Long,
+        note: String?,
+        successMsg: String,
+        errorFallback: String,
+        onDone: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.addPurchaseAtomic(
+                shopId = shopId,
+                productWithCost = productWithCost,
+                quantity = quantity,
+                unitCostPaisa = unitCostPaisa,
+                supplierName = supplierName,
+                paidPaisa = paidPaisa,
+                note = note,
+                actorName = actorName,
+            )
+            _isBusy.value = false
+            res.onSuccess {
+                _toastMessage.tryEmit(successMsg)
+                onDone()
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun deletePurchase(shopId: String, purchase: PurchaseEntry, successMsg: String, errorFallback: String) {
+        viewModelScope.launch {
+            val prod = (productsWithCostState.value as? UiState.Success)?.data
+                ?.firstOrNull { it.product.id == purchase.productId }?.product
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.deletePurchaseAtomic(shopId, purchase, prod, actorName)
             res.onSuccess { _toastMessage.tryEmit(successMsg) }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: errorFallback) }
         }

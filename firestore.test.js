@@ -517,3 +517,270 @@ test("Members and Categories CRUD scoped strictly to owner", async () => {
       })
   );
 });
+
+test("MFS accounts and customer due ledger strictly owner-only", async () => {
+  await seedOwnerShop({ staffUids: [SALESMAN_UID] });
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+  const salesmanDb = testEnv.authenticatedContext(SALESMAN_UID).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
+  const ts = pastDate(3000);
+
+  const custRef = ownerDb
+    .collection("shops")
+    .doc(SHOP_ID)
+    .collection("mfs_customers")
+    .doc("cust_01711223344");
+
+  await assertSucceeds(
+    custRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      name: "করিম মিয়া",
+      phone: "01711223344",
+      totalDuePaisa: 50000,
+      totalVolumePaisa: 100000,
+      transactionCount: 1,
+      lastTransactionAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  const entryRef = ownerDb
+    .collection("shops")
+    .doc(SHOP_ID)
+    .collection("mfs_entries")
+    .doc("mfs_1");
+
+  await assertSucceeds(
+    entryRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      customerId: "cust_01711223344",
+      customerName: "করিম মিয়া",
+      customerPhone: "01711223344",
+      service: "bkash",
+      entryType: "cash_in",
+      amountPaisa: 100000,
+      commissionPaisa: 1000,
+      paidPaisa: 50000,
+      duePaisa: 50000,
+      trxId: "TRX9988",
+      note: "বিকাশ ক্যাশ ইন বাকি",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Salesman and stranger cannot read or write MFS customer due ledger
+  await assertFails(
+    salesmanDb
+      .collection("shops")
+      .doc(SHOP_ID)
+      .collection("mfs_customers")
+      .doc("cust_01711223344")
+      .get()
+  );
+  await assertFails(
+    salesmanDb
+      .collection("shops")
+      .doc(SHOP_ID)
+      .collection("mfs_entries")
+      .doc("mfs_1")
+      .get()
+  );
+  await assertFails(
+    strangerDb
+      .collection("shops")
+      .doc(SHOP_ID)
+      .collection("mfs_entries")
+      .where("ownerId", "==", OWNER_UID)
+      .get()
+  );
+
+  // Entries are immutable (cannot update), only delete/reverse by owner
+  await assertFails(entryRef.update({ amountPaisa: 100, updatedAt: pastDate(1000) }));
+  await assertSucceeds(
+    custRef.update({
+      totalDuePaisa: 0,
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertSucceeds(entryRef.delete());
+});
+
+test("Income/Expense ledger, Memos, Purchases, opening_due, and memo_sale are owner-only", async () => {
+  await seedOwnerShop({ staffUids: [SALESMAN_UID] });
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+  const salesmanDb = testEnv.authenticatedContext(SALESMAN_UID).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
+  const ts = pastDate(3000);
+
+  // opening_due and memo_sale entries in mfs_entries
+  await assertSucceeds(
+    ownerDb.collection("shops").doc(SHOP_ID).collection("mfs_entries").doc("open_1").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      customerId: "cust_1",
+      customerName: "রফিকুল ইসলাম",
+      customerPhone: "01811223344",
+      service: "opening",
+      entryType: "opening_due",
+      amountPaisa: 50000,
+      commissionPaisa: 0,
+      paidPaisa: 0,
+      duePaisa: 50000,
+      note: "পূর্বের বাকি",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    ownerDb.collection("shops").doc(SHOP_ID).collection("mfs_entries").doc("msale_1").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      customerId: "cust_1",
+      customerName: "রফিকুল ইসলাম",
+      customerPhone: "01811223344",
+      service: "memo",
+      entryType: "memo_sale",
+      amountPaisa: 120000,
+      commissionPaisa: 0,
+      paidPaisa: 70000,
+      duePaisa: 50000,
+      trxId: "M-1001",
+      note: "মেমো #M-1001",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Income / Expense ledger entry
+  const ledRef = ownerDb.collection("shops").doc(SHOP_ID).collection("ledger_entries").doc("led_1");
+  await assertSucceeds(
+    ledRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      type: "expense",
+      head: "দোকান ভাড়া",
+      amountPaisa: 500000,
+      note: "ডিসেম্বর মাসের ভাড়া",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  // Reject invalid ledger type
+  await assertFails(
+    ownerDb.collection("shops").doc(SHOP_ID).collection("ledger_entries").doc("led_bad").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      type: "invalid",
+      head: "Test",
+      amountPaisa: 1000,
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  // Salesman and stranger denied
+  await assertFails(salesmanDb.collection("shops").doc(SHOP_ID).collection("ledger_entries").doc("led_1").get());
+  await assertFails(strangerDb.collection("shops").doc(SHOP_ID).collection("ledger_entries").where("ownerId", "==", OWNER_UID).get());
+  await assertFails(ledRef.update({ amountPaisa: 100, updatedAt: pastDate(1000) }));
+
+  // Sales Memo
+  const memoRef = ownerDb.collection("shops").doc(SHOP_ID).collection("memos").doc("memo_1");
+  await assertSucceeds(
+    memoRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      memoNumber: "M-1001",
+      customerId: "cust_1",
+      customerName: "রফিকুল ইসলাম",
+      customerPhone: "01811223344",
+      items: [
+        {
+          productId: "prod_1",
+          name: "মিনিকেট চাল",
+          unit: "কেজি",
+          quantity: 10,
+          unitPricePaisa: 7500,
+          costPricePaisa: 6200,
+          lineTotalPaisa: 75000,
+        },
+      ],
+      subtotalPaisa: 75000,
+      discountPaisa: 5000,
+      totalPaisa: 70000,
+      previousDuePaisa: 50000,
+      paidPaisa: 50000,
+      duePaisa: 20000,
+      totalCostPaisa: 62000,
+      note: "ক্যাশ ও বাকি",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(salesmanDb.collection("shops").doc(SHOP_ID).collection("memos").doc("memo_1").get());
+  await assertFails(memoRef.update({ paidPaisa: 0, updatedAt: pastDate(1000) }));
+
+  // Purchase Entry
+  const purRef = ownerDb.collection("shops").doc(SHOP_ID).collection("purchases").doc("pur_1");
+  await assertSucceeds(
+    purRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      productId: "prod_1",
+      productName: "মিনিকেট চাল",
+      supplierName: "ঢাকা রাইস মিল",
+      unit: "কেজি",
+      quantity: 20,
+      unitCostPaisa: 6400,
+      totalCostPaisa: 128000,
+      paidPaisa: 100000,
+      duePaisa: 28000,
+      note: "নতুন চাল",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(salesmanDb.collection("shops").doc(SHOP_ID).collection("purchases").doc("pur_1").get());
+  await assertFails(purRef.update({ quantity: 50, updatedAt: pastDate(1000) }));
+
+  // Extended stock_logs changeType allowed
+  await assertSucceeds(
+    ownerDb.collection("shops").doc(SHOP_ID).collection("stock_logs").doc("log_sale").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      productId: "prod_1",
+      productName: "মিনিকেট চাল",
+      changeType: "sale",
+      deltaQty: -10,
+      previousQty: 50,
+      newQty: 40,
+      note: "মেমো #M-1001",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+    })
+  );
+
+  await assertSucceeds(ledRef.delete());
+  await assertSucceeds(memoRef.delete());
+  await assertSucceeds(purRef.delete());
+});
+
+

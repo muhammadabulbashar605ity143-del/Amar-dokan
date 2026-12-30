@@ -716,4 +716,900 @@ class ShopRepository(
             Result.failure(e)
         }
     }
+
+    // --- bKash, Nagad, Rocket, Recharge & Customer Due Ledger (Owner-Only) ---
+    fun observeMfsCustomers(shopId: String, ownerId: String): Flow<List<MfsCustomer>> = flow {
+        val path = "shops/$shopId/mfs_customers"
+        emitAll(
+            db.collection("shops").document(shopId).collection("mfs_customers")
+                .whereEqualTo("ownerId", ownerId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(MfsCustomer::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(compareByDescending<MfsCustomer> { it.totalDuePaisa }.thenByDescending { it.updatedAt ?: Timestamp(0, 0) })
+                }
+                .logFirestoreErrors(ownerId, path, OperationType.LIST)
+        )
+    }
+
+    fun observeMfsEntries(shopId: String, ownerId: String): Flow<List<MfsEntry>> = flow {
+        val path = "shops/$shopId/mfs_entries"
+        emitAll(
+            db.collection("shops").document(shopId).collection("mfs_entries")
+                .whereEqualTo("ownerId", ownerId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(MfsEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        .take(300)
+                }
+                .logFirestoreErrors(ownerId, path, OperationType.LIST)
+        )
+    }
+
+    suspend fun addMfsEntryAtomic(
+        shopId: String,
+        existingCustomers: List<MfsCustomer>,
+        customerName: String,
+        customerPhone: String?,
+        service: String,
+        entryType: String,
+        amountPaisa: Long,
+        commissionPaisa: Long,
+        paidPaisa: Long,
+        duePaisa: Long,
+        trxId: String?,
+        note: String?,
+        actorName: String,
+    ): Result<Unit> {
+        val cleanName = customerName.trim().take(120)
+        if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Customer name required"))
+        val cleanPhone = customerPhone?.trim()?.takeIf { it.isNotEmpty() }?.take(30)
+        val phoneDigits = cleanPhone?.let { normalizePhoneDigits(it) }.orEmpty()
+        val safeAmount = amountPaisa.coerceAtLeast(0L)
+        val safeComm = commissionPaisa.coerceAtLeast(0L)
+        val safePaid = paidPaisa.coerceAtLeast(0L)
+        val safeDue = duePaisa.coerceAtLeast(0L)
+
+        val customersCol = db.collection("shops").document(shopId).collection("mfs_customers")
+        val entriesCol = db.collection("shops").document(shopId).collection("mfs_entries")
+        val entryRef = entriesCol.document()
+
+        // Match existing customer by normalized phone digits or exact case-insensitive name
+        val existingCustomer = existingCustomers.firstOrNull { cust ->
+            val custDigits = cust.phone?.let { normalizePhoneDigits(it) }.orEmpty()
+            (phoneDigits.length >= 6 && custDigits == phoneDigits) ||
+                cust.name.trim().equals(cleanName, ignoreCase = true)
+        }
+        val shouldTrackCustomer = existingCustomer != null || safeDue > 0L || phoneDigits.length >= 6
+        val customerId = when {
+            existingCustomer != null -> existingCustomer.id
+            shouldTrackCustomer && phoneDigits.length >= 6 -> "cust_$phoneDigits"
+            shouldTrackCustomer -> customersCol.document().id
+            else -> null
+        }
+
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+
+            if (customerId != null) {
+                val custRef = customersCol.document(customerId)
+                if (existingCustomer != null) {
+                    val updates = mutableMapOf<String, Any>(
+                        "name" to cleanName,
+                        "totalDuePaisa" to (existingCustomer.totalDuePaisa + safeDue).coerceAtLeast(0L),
+                        "totalVolumePaisa" to (existingCustomer.totalVolumePaisa + safeAmount).coerceAtLeast(0L),
+                        "transactionCount" to (existingCustomer.transactionCount + 1),
+                        "lastTransactionAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                    if (cleanPhone != null) updates["phone"] = cleanPhone
+                    batch.update(custRef, updates)
+                } else {
+                    val custPayload = mapOf(
+                        "ownerId" to uid,
+                        "shopId" to shopId,
+                        "name" to cleanName,
+                        "phone" to cleanPhone,
+                        "totalDuePaisa" to safeDue,
+                        "totalVolumePaisa" to safeAmount,
+                        "transactionCount" to 1,
+                        "lastTransactionAt" to FieldValue.serverTimestamp(),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ).filterValues { it != null }
+                    batch.set(custRef, custPayload)
+                }
+            }
+
+            val entryPayload = mapOf(
+                "ownerId" to uid,
+                "shopId" to shopId,
+                "customerId" to customerId,
+                "customerName" to cleanName,
+                "customerPhone" to cleanPhone,
+                "service" to service,
+                "entryType" to entryType,
+                "amountPaisa" to safeAmount,
+                "commissionPaisa" to safeComm,
+                "paidPaisa" to safePaid,
+                "duePaisa" to safeDue,
+                "trxId" to trxId?.trim()?.takeIf { it.isNotEmpty() }?.take(80),
+                "note" to note?.trim()?.takeIf { it.isNotEmpty() }?.take(300),
+                "actorUid" to uid,
+                "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+            batch.set(entryRef, entryPayload)
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, entryRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun collectMfsDueAtomic(
+        shopId: String,
+        customer: MfsCustomer,
+        collectPaisa: Long,
+        note: String?,
+        actorName: String,
+    ): Result<Unit> {
+        val safeCollect = collectPaisa.coerceAtLeast(1L)
+        val newDue = (customer.totalDuePaisa - safeCollect).coerceAtLeast(0L)
+        val custRef = db.collection("shops").document(shopId).collection("mfs_customers").document(customer.id)
+        val entryRef = db.collection("shops").document(shopId).collection("mfs_entries").document()
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+            batch.update(
+                custRef,
+                mapOf(
+                    "totalDuePaisa" to newDue,
+                    "transactionCount" to (customer.transactionCount + 1),
+                    "lastTransactionAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            )
+            val entryPayload = mapOf(
+                "ownerId" to uid,
+                "shopId" to shopId,
+                "customerId" to customer.id,
+                "customerName" to customer.name.take(120),
+                "customerPhone" to customer.phone?.take(30),
+                "service" to "collection",
+                "entryType" to "due_payment",
+                "amountPaisa" to safeCollect,
+                "commissionPaisa" to 0L,
+                "paidPaisa" to safeCollect,
+                "duePaisa" to 0L,
+                "note" to note?.trim()?.takeIf { it.isNotEmpty() }?.take(300),
+                "actorUid" to uid,
+                "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+            batch.set(entryRef, entryPayload)
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, entryRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMfsEntryAtomic(
+        shopId: String,
+        entry: MfsEntry,
+        linkedCustomer: MfsCustomer?,
+    ): Result<Unit> {
+        val entryRef = db.collection("shops").document(shopId).collection("mfs_entries").document(entry.id)
+        return try {
+            requireUserId()
+            val batch = db.batch()
+            batch.delete(entryRef)
+            if (linkedCustomer != null) {
+                val custRef = db.collection("shops").document(shopId).collection("mfs_customers").document(linkedCustomer.id)
+                val updatedDue = if (entry.entryType == "due_payment") {
+                    linkedCustomer.totalDuePaisa + entry.amountPaisa
+                } else {
+                    (linkedCustomer.totalDuePaisa - entry.duePaisa).coerceAtLeast(0L)
+                }
+                val updatedVol = if (entry.entryType == "due_payment") {
+                    linkedCustomer.totalVolumePaisa
+                } else {
+                    (linkedCustomer.totalVolumePaisa - entry.amountPaisa).coerceAtLeast(0L)
+                }
+                val updatedCount = (linkedCustomer.transactionCount - 1).coerceAtLeast(0)
+                batch.update(
+                    custRef,
+                    mapOf(
+                        "totalDuePaisa" to updatedDue,
+                        "totalVolumePaisa" to updatedVol,
+                        "transactionCount" to updatedCount,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, entryRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addCustomerWithOpeningDueAtomic(
+        shopId: String,
+        existingCustomers: List<MfsCustomer>,
+        name: String,
+        phone: String?,
+        previousDuePaisa: Long,
+        note: String?,
+        actorName: String,
+    ): Result<Unit> {
+        val cleanName = name.trim().take(120)
+        if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Customer name required"))
+        val cleanPhone = phone?.trim()?.takeIf { it.isNotEmpty() }?.take(30)
+        val phoneDigits = cleanPhone?.let { normalizePhoneDigits(it) }.orEmpty()
+        val safePrevDue = previousDuePaisa.coerceAtLeast(0L)
+
+        val customersCol = db.collection("shops").document(shopId).collection("mfs_customers")
+        val entriesCol = db.collection("shops").document(shopId).collection("mfs_entries")
+
+        val existing = existingCustomers.firstOrNull { cust ->
+            val custDigits = cust.phone?.let { normalizePhoneDigits(it) }.orEmpty()
+            (phoneDigits.length >= 6 && custDigits == phoneDigits) ||
+                cust.name.trim().equals(cleanName, ignoreCase = true)
+        }
+        val customerId = when {
+            existing != null -> existing.id
+            phoneDigits.length >= 6 -> "cust_$phoneDigits"
+            else -> customersCol.document().id
+        }
+        val custRef = customersCol.document(customerId)
+        val entryRef = entriesCol.document()
+
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+            if (existing != null) {
+                val updates = mutableMapOf<String, Any>(
+                    "name" to cleanName,
+                    "totalDuePaisa" to (existing.totalDuePaisa + safePrevDue).coerceAtLeast(0L),
+                    "transactionCount" to (existing.transactionCount + if (safePrevDue > 0L) 1 else 0),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                if (cleanPhone != null) updates["phone"] = cleanPhone
+                if (!note.isNullOrBlank()) updates["notes"] = note.trim().take(300)
+                if (safePrevDue > 0L) updates["lastTransactionAt"] = FieldValue.serverTimestamp()
+                batch.update(custRef, updates)
+            } else {
+                val payload = mapOf(
+                    "ownerId" to uid,
+                    "shopId" to shopId,
+                    "name" to cleanName,
+                    "phone" to cleanPhone,
+                    "totalDuePaisa" to safePrevDue,
+                    "totalVolumePaisa" to 0L,
+                    "transactionCount" to if (safePrevDue > 0L) 1 else 0,
+                    "lastTransactionAt" to if (safePrevDue > 0L) FieldValue.serverTimestamp() else null,
+                    "notes" to note?.trim()?.takeIf { it.isNotEmpty() }?.take(300),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ).filterValues { it != null }
+                batch.set(custRef, payload)
+            }
+
+            if (safePrevDue > 0L) {
+                val entryPayload = mapOf(
+                    "ownerId" to uid,
+                    "shopId" to shopId,
+                    "customerId" to customerId,
+                    "customerName" to cleanName,
+                    "customerPhone" to cleanPhone,
+                    "service" to "opening",
+                    "entryType" to "opening_due",
+                    "amountPaisa" to safePrevDue,
+                    "commissionPaisa" to 0L,
+                    "paidPaisa" to 0L,
+                    "duePaisa" to safePrevDue,
+                    "note" to (note?.trim()?.takeIf { it.isNotEmpty() }?.take(300) ?: "পূর্বের বাকি"),
+                    "actorUid" to uid,
+                    "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ).filterValues { it != null }
+                batch.set(entryRef, entryPayload)
+            }
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, custRef.path)
+            Result.failure(e)
+        }
+    }
+
+    // --- Income & Expense Ledger (Owner-Only) ---
+    fun observeLedgerEntries(shopId: String, ownerId: String): Flow<List<LedgerEntry>> = flow {
+        val path = "shops/$shopId/ledger_entries"
+        emitAll(
+            db.collection("shops").document(shopId).collection("ledger_entries")
+                .whereEqualTo("ownerId", ownerId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(LedgerEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        .take(300)
+                }
+                .logFirestoreErrors(ownerId, path, OperationType.LIST)
+        )
+    }
+
+    suspend fun addLedgerEntry(
+        shopId: String,
+        type: String,
+        head: String,
+        amountPaisa: Long,
+        note: String?,
+        actorName: String,
+    ): Result<Unit> {
+        val cleanHead = head.trim().take(100)
+        if (cleanHead.isEmpty() || amountPaisa <= 0L) {
+            return Result.failure(IllegalArgumentException("Valid head and positive amount required"))
+        }
+        val ref = db.collection("shops").document(shopId).collection("ledger_entries").document()
+        return try {
+            val uid = requireUserId()
+            val payload = mapOf(
+                "ownerId" to uid,
+                "shopId" to shopId,
+                "type" to if (type == "income") "income" else "expense",
+                "head" to cleanHead,
+                "amountPaisa" to amountPaisa,
+                "note" to note?.trim()?.takeIf { it.isNotEmpty() }?.take(300),
+                "actorUid" to uid,
+                "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+            ref.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteLedgerEntry(shopId: String, entryId: String): Result<Unit> {
+        val ref = db.collection("shops").document(shopId).collection("ledger_entries").document(entryId)
+        return try {
+            requireUserId()
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    // --- Sales Memos / Receipts (Owner-Only) ---
+    fun observeMemos(shopId: String, ownerId: String): Flow<List<SalesMemo>> = flow {
+        val path = "shops/$shopId/memos"
+        emitAll(
+            db.collection("shops").document(shopId).collection("memos")
+                .whereEqualTo("ownerId", ownerId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(SalesMemo::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        .take(300)
+                }
+                .logFirestoreErrors(ownerId, path, OperationType.LIST)
+        )
+    }
+
+    suspend fun createMemoAtomic(
+        shopId: String,
+        existingProducts: List<ProductWithCost>,
+        existingCustomers: List<MfsCustomer>,
+        customerName: String,
+        customerPhone: String?,
+        items: List<MemoItem>,
+        discountPaisa: Long,
+        paidPaisa: Long,
+        note: String?,
+        actorName: String,
+    ): Result<SalesMemo> {
+        val cleanName = customerName.trim().take(120)
+        if (cleanName.isEmpty() || items.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Customer name and at least one item required"))
+        }
+        val cleanPhone = customerPhone?.trim()?.takeIf { it.isNotEmpty() }?.take(30)
+        val phoneDigits = cleanPhone?.let { normalizePhoneDigits(it) }.orEmpty()
+
+        val subtotal = items.sumOf { it.lineTotalPaisa.coerceAtLeast(0L) }
+        val safeDiscount = discountPaisa.coerceIn(0L, subtotal)
+        val total = (subtotal - safeDiscount).coerceAtLeast(0L)
+        val safePaid = paidPaisa.coerceIn(0L, total)
+        val due = (total - safePaid).coerceAtLeast(0L)
+        val totalCost = items.sumOf { (it.costPricePaisa * it.quantity).toLong().coerceAtLeast(0L) }
+        val memoNumber = generateMemoNumber()
+
+        val shopRef = db.collection("shops").document(shopId)
+        val memoRef = shopRef.collection("memos").document()
+        val customersCol = shopRef.collection("mfs_customers")
+        val entriesCol = shopRef.collection("mfs_entries")
+
+        val existingCust = existingCustomers.firstOrNull { cust ->
+            val custDigits = cust.phone?.let { normalizePhoneDigits(it) }.orEmpty()
+            (phoneDigits.length >= 6 && custDigits == phoneDigits) ||
+                cust.name.trim().equals(cleanName, ignoreCase = true)
+        }
+        val previousDue = existingCust?.totalDuePaisa ?: 0L
+        val shouldTrackCustomer = existingCust != null || due > 0L || phoneDigits.length >= 6
+        val customerId = when {
+            existingCust != null -> existingCust.id
+            shouldTrackCustomer && phoneDigits.length >= 6 -> "cust_$phoneDigits"
+            shouldTrackCustomer -> customersCol.document().id
+            else -> null
+        }
+
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+            val productMap = existingProducts.associateBy { it.product.id }
+
+            // Decrement inventory stock for linked products and write immutable sale logs
+            val aggregatedByProduct = items
+                .filter { it.productId.isNotBlank() }
+                .groupBy { it.productId }
+                .mapValues { entry -> entry.value.sumOf { it.quantity } }
+
+            for ((prodId, soldQty) in aggregatedByProduct) {
+                val pwc = productMap[prodId] ?: continue
+                val p = pwc.product
+                val newQty = (p.quantity - soldQty).coerceAtLeast(0.0)
+                val (lowStock, outOfStock) = computeStockFlags(newQty, p.lowStockLimit)
+                batch.update(
+                    shopRef.collection("products").document(prodId),
+                    mapOf(
+                        "quantity" to newQty,
+                        "lowStock" to lowStock,
+                        "outOfStock" to outOfStock,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+                val logRef = shopRef.collection("stock_logs").document()
+                batch.set(
+                    logRef,
+                    mapOf(
+                        "ownerId" to uid,
+                        "shopId" to shopId,
+                        "productId" to prodId,
+                        "productName" to p.name.take(160),
+                        "changeType" to "sale",
+                        "deltaQty" to -(p.quantity - newQty),
+                        "previousQty" to p.quantity,
+                        "newQty" to newQty,
+                        "note" to "মেমো #$memoNumber • $cleanName".take(300),
+                        "actorUid" to uid,
+                        "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                        "createdAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+            }
+
+            // Update or create customer due ledger record
+            if (customerId != null) {
+                val custRef = customersCol.document(customerId)
+                if (existingCust != null) {
+                    val updates = mutableMapOf<String, Any>(
+                        "name" to cleanName,
+                        "totalDuePaisa" to (existingCust.totalDuePaisa + due).coerceAtLeast(0L),
+                        "totalVolumePaisa" to (existingCust.totalVolumePaisa + total).coerceAtLeast(0L),
+                        "transactionCount" to (existingCust.transactionCount + 1),
+                        "lastTransactionAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                    if (cleanPhone != null) updates["phone"] = cleanPhone
+                    batch.update(custRef, updates)
+                } else {
+                    batch.set(
+                        custRef,
+                        mapOf(
+                            "ownerId" to uid,
+                            "shopId" to shopId,
+                            "name" to cleanName,
+                            "phone" to cleanPhone,
+                            "totalDuePaisa" to due,
+                            "totalVolumePaisa" to total,
+                            "transactionCount" to 1,
+                            "lastTransactionAt" to FieldValue.serverTimestamp(),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ).filterValues { it != null }
+                    )
+                }
+
+                // Append memo ledger entry to customer's chronological ledger
+                batch.set(
+                    entriesCol.document(),
+                    mapOf(
+                        "ownerId" to uid,
+                        "shopId" to shopId,
+                        "customerId" to customerId,
+                        "customerName" to cleanName,
+                        "customerPhone" to cleanPhone,
+                        "service" to "memo",
+                        "entryType" to "memo_sale",
+                        "amountPaisa" to total,
+                        "commissionPaisa" to 0L,
+                        "paidPaisa" to safePaid,
+                        "duePaisa" to due,
+                        "trxId" to memoNumber,
+                        "note" to (note?.trim()?.takeIf { it.isNotEmpty() }?.take(300) ?: "মেমো #$memoNumber"),
+                        "actorUid" to uid,
+                        "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ).filterValues { it != null }
+                )
+            }
+
+            val itemsPayload = items.take(100).map { item ->
+                mapOf(
+                    "productId" to item.productId,
+                    "name" to item.name.take(160),
+                    "unit" to item.unit.take(40),
+                    "quantity" to item.quantity.coerceAtLeast(0.01),
+                    "unitPricePaisa" to item.unitPricePaisa.coerceAtLeast(0L),
+                    "costPricePaisa" to item.costPricePaisa.coerceAtLeast(0L),
+                    "lineTotalPaisa" to item.lineTotalPaisa.coerceAtLeast(0L),
+                )
+            }
+
+            val memoPayload = mapOf(
+                "ownerId" to uid,
+                "shopId" to shopId,
+                "memoNumber" to memoNumber,
+                "customerId" to customerId,
+                "customerName" to cleanName,
+                "customerPhone" to cleanPhone,
+                "items" to itemsPayload,
+                "subtotalPaisa" to subtotal,
+                "discountPaisa" to safeDiscount,
+                "totalPaisa" to total,
+                "previousDuePaisa" to previousDue,
+                "paidPaisa" to safePaid,
+                "duePaisa" to due,
+                "totalCostPaisa" to totalCost,
+                "note" to note?.trim()?.takeIf { it.isNotEmpty() }?.take(300),
+                "actorUid" to uid,
+                "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+
+            batch.set(memoRef, memoPayload)
+            batch.commit().await()
+
+            Result.success(
+                SalesMemo(
+                    id = memoRef.id,
+                    ownerId = uid,
+                    shopId = shopId,
+                    memoNumber = memoNumber,
+                    customerId = customerId,
+                    customerName = cleanName,
+                    customerPhone = cleanPhone,
+                    items = items,
+                    subtotalPaisa = subtotal,
+                    discountPaisa = safeDiscount,
+                    totalPaisa = total,
+                    previousDuePaisa = previousDue,
+                    paidPaisa = safePaid,
+                    duePaisa = due,
+                    totalCostPaisa = totalCost,
+                    note = note?.trim()?.takeIf { it.isNotEmpty() },
+                    actorUid = uid,
+                    actorName = actorName,
+                    createdAt = Timestamp.now(),
+                    updatedAt = Timestamp.now(),
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, memoRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMemoAtomic(
+        shopId: String,
+        memo: SalesMemo,
+        existingProducts: List<ProductWithCost>,
+        existingCustomers: List<MfsCustomer>,
+        existingEntries: List<MfsEntry>,
+        actorName: String,
+    ): Result<Unit> {
+        val shopRef = db.collection("shops").document(shopId)
+        val memoRef = shopRef.collection("memos").document(memo.id)
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+            batch.delete(memoRef)
+
+            // Restore inventory stock
+            val productMap = existingProducts.associateBy { it.product.id }
+            val qtyByProd = memo.items
+                .filter { it.productId.isNotBlank() }
+                .groupBy { it.productId }
+                .mapValues { e -> e.value.sumOf { it.quantity } }
+
+            for ((prodId, restoreQty) in qtyByProd) {
+                val p = productMap[prodId]?.product ?: continue
+                val newQty = (p.quantity + restoreQty).coerceAtMost(10_000_000.0)
+                val (lowStock, outOfStock) = computeStockFlags(newQty, p.lowStockLimit)
+                batch.update(
+                    shopRef.collection("products").document(prodId),
+                    mapOf(
+                        "quantity" to newQty,
+                        "lowStock" to lowStock,
+                        "outOfStock" to outOfStock,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+                batch.set(
+                    shopRef.collection("stock_logs").document(),
+                    mapOf(
+                        "ownerId" to uid,
+                        "shopId" to shopId,
+                        "productId" to prodId,
+                        "productName" to p.name.take(160),
+                        "changeType" to "sale_cancel",
+                        "deltaQty" to restoreQty,
+                        "previousQty" to p.quantity,
+                        "newQty" to newQty,
+                        "note" to "বাতিল মেমো #${memo.memoNumber}".take(300),
+                        "actorUid" to uid,
+                        "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                        "createdAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+            }
+
+            // Reverse customer due and remove matching memo ledger entry
+            val linkedCust = memo.customerId?.let { id -> existingCustomers.firstOrNull { it.id == id } }
+            if (linkedCust != null) {
+                batch.update(
+                    shopRef.collection("mfs_customers").document(linkedCust.id),
+                    mapOf(
+                        "totalDuePaisa" to (linkedCust.totalDuePaisa - memo.duePaisa).coerceAtLeast(0L),
+                        "totalVolumePaisa" to (linkedCust.totalVolumePaisa - memo.totalPaisa).coerceAtLeast(0L),
+                        "transactionCount" to (linkedCust.transactionCount - 1).coerceAtLeast(0),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+            }
+            val matchingEntry = existingEntries.firstOrNull {
+                it.entryType == "memo_sale" && it.trxId == memo.memoNumber
+            }
+            if (matchingEntry != null) {
+                batch.delete(shopRef.collection("mfs_entries").document(matchingEntry.id))
+            }
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, memoRef.path)
+            Result.failure(e)
+        }
+    }
+
+    // --- Purchases (Owner-Only, updates stock & weighted average cost) ---
+    fun observePurchases(shopId: String, ownerId: String): Flow<List<PurchaseEntry>> = flow {
+        val path = "shops/$shopId/purchases"
+        emitAll(
+            db.collection("shops").document(shopId).collection("purchases")
+                .whereEqualTo("ownerId", ownerId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PurchaseEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        .take(300)
+                }
+                .logFirestoreErrors(ownerId, path, OperationType.LIST)
+        )
+    }
+
+    suspend fun addPurchaseAtomic(
+        shopId: String,
+        productWithCost: ProductWithCost,
+        quantity: Double,
+        unitCostPaisa: Long,
+        supplierName: String?,
+        paidPaisa: Long,
+        note: String?,
+        actorName: String,
+    ): Result<Unit> {
+        val p = productWithCost.product
+        if (quantity <= 0.0) return Result.failure(IllegalArgumentException("Positive quantity required"))
+        val safeUnitCost = unitCostPaisa.coerceAtLeast(0L)
+        val totalCost = (quantity * safeUnitCost).toLong().coerceAtLeast(0L)
+        val safePaid = paidPaisa.coerceIn(0L, totalCost)
+        val due = (totalCost - safePaid).coerceAtLeast(0L)
+
+        val oldQty = p.quantity.coerceAtLeast(0.0)
+        val newQty = (oldQty + quantity).coerceAtMost(10_000_000.0)
+        val oldAvgCost = productWithCost.cost?.weightedAvgCostPaisa ?: productWithCost.cost?.purchasePricePaisa ?: safeUnitCost
+        val newAvgCost = if (newQty > 0.0) {
+            (((oldQty * oldAvgCost) + (quantity * safeUnitCost)) / newQty).toLong().coerceAtLeast(0L)
+        } else {
+            safeUnitCost
+        }
+        val (lowStock, outOfStock) = computeStockFlags(newQty, p.lowStockLimit)
+
+        val shopRef = db.collection("shops").document(shopId)
+        val purchaseRef = shopRef.collection("purchases").document()
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+
+            batch.set(
+                purchaseRef,
+                mapOf(
+                    "ownerId" to uid,
+                    "shopId" to shopId,
+                    "productId" to p.id,
+                    "productName" to p.name.take(160),
+                    "supplierName" to supplierName?.trim()?.takeIf { it.isNotEmpty() }?.take(120),
+                    "unit" to p.unit.take(40),
+                    "quantity" to quantity,
+                    "unitCostPaisa" to safeUnitCost,
+                    "totalCostPaisa" to totalCost,
+                    "paidPaisa" to safePaid,
+                    "duePaisa" to due,
+                    "note" to note?.trim()?.takeIf { it.isNotEmpty() }?.take(300),
+                    "actorUid" to uid,
+                    "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ).filterValues { it != null }
+            )
+
+            batch.update(
+                shopRef.collection("products").document(p.id),
+                mapOf(
+                    "quantity" to newQty,
+                    "lowStock" to lowStock,
+                    "outOfStock" to outOfStock,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            )
+
+            if (productWithCost.cost != null) {
+                batch.update(
+                    shopRef.collection("product_costs").document(p.id),
+                    mapOf(
+                        "purchasePricePaisa" to safeUnitCost,
+                        "weightedAvgCostPaisa" to newAvgCost,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+            } else {
+                batch.set(
+                    shopRef.collection("product_costs").document(p.id),
+                    mapOf(
+                        "ownerId" to uid,
+                        "shopId" to shopId,
+                        "productId" to p.id,
+                        "purchasePricePaisa" to safeUnitCost,
+                        "weightedAvgCostPaisa" to newAvgCost,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+            }
+
+            batch.set(
+                shopRef.collection("stock_logs").document(),
+                mapOf(
+                    "ownerId" to uid,
+                    "shopId" to shopId,
+                    "productId" to p.id,
+                    "productName" to p.name.take(160),
+                    "changeType" to "purchase",
+                    "deltaQty" to quantity,
+                    "previousQty" to oldQty,
+                    "newQty" to newQty,
+                    "note" to (note?.trim()?.takeIf { it.isNotEmpty() }?.take(300) ?: supplierName ?: "ক্রয় এন্ট্রি"),
+                    "actorUid" to uid,
+                    "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                    "createdAt" to FieldValue.serverTimestamp(),
+                )
+            )
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, purchaseRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deletePurchaseAtomic(
+        shopId: String,
+        purchase: PurchaseEntry,
+        product: Product?,
+        actorName: String,
+    ): Result<Unit> {
+        val shopRef = db.collection("shops").document(shopId)
+        val purchaseRef = shopRef.collection("purchases").document(purchase.id)
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+            batch.delete(purchaseRef)
+            if (product != null) {
+                val newQty = (product.quantity - purchase.quantity).coerceAtLeast(0.0)
+                val (lowStock, outOfStock) = computeStockFlags(newQty, product.lowStockLimit)
+                batch.update(
+                    shopRef.collection("products").document(product.id),
+                    mapOf(
+                        "quantity" to newQty,
+                        "lowStock" to lowStock,
+                        "outOfStock" to outOfStock,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+                batch.set(
+                    shopRef.collection("stock_logs").document(),
+                    mapOf(
+                        "ownerId" to uid,
+                        "shopId" to shopId,
+                        "productId" to product.id,
+                        "productName" to product.name.take(160),
+                        "changeType" to "purchase_cancel",
+                        "deltaQty" to -(product.quantity - newQty),
+                        "previousQty" to product.quantity,
+                        "newQty" to newQty,
+                        "note" to "বাতিল ক্রয়: ${purchase.productName}".take(300),
+                        "actorUid" to uid,
+                        "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                        "createdAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, purchaseRef.path)
+            Result.failure(e)
+        }
+    }
 }
+

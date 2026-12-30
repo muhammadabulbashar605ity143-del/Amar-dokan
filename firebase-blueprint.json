@@ -143,7 +143,7 @@
         "shopId": { "type": "string" },
         "productId": { "type": "string" },
         "productName": { "type": "string" },
-        "changeType": { "type": "string", "enum": ["initial", "restock", "adjust_out", "set_exact", "edit"] },
+        "changeType": { "type": "string", "enum": ["initial", "restock", "adjust_out", "set_exact", "edit", "sale", "sale_cancel", "purchase", "purchase_cancel"] },
         "deltaQty": { "type": "number" },
         "previousQty": { "type": "number" },
         "newQty": { "type": "number" },
@@ -153,6 +153,119 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "shopId", "productId", "productName", "changeType", "deltaQty", "previousQty", "newQty", "actorUid", "actorName", "createdAt"]
+    },
+    "MfsCustomer": {
+      "title": "MfsCustomer",
+      "description": "Customer due ledger record inside the bKash/Nagad/Recharge folder, stored in integer paisa.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "totalDuePaisa": { "type": "integer", "description": "Outstanding customer due in integer paisa" },
+        "totalVolumePaisa": { "type": "integer", "description": "Cumulative transaction volume in integer paisa" },
+        "transactionCount": { "type": "integer" },
+        "lastTransactionAt": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "name", "totalDuePaisa", "totalVolumePaisa", "transactionCount", "createdAt", "updatedAt"]
+    },
+    "MfsEntry": {
+      "title": "MfsEntry",
+      "description": "bKash, Nagad, Rocket, mobile recharge, or customer due collection ledger entry in integer paisa.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "service": { "type": "string", "enum": ["bkash", "nagad", "rocket", "recharge", "collection", "memo", "opening"] },
+        "entryType": { "type": "string", "enum": ["cash_in", "cash_out", "send_money", "recharge", "bill_pay", "due_payment", "opening_due", "memo_sale"] },
+        "amountPaisa": { "type": "integer" },
+        "commissionPaisa": { "type": "integer" },
+        "paidPaisa": { "type": "integer" },
+        "duePaisa": { "type": "integer" },
+        "trxId": { "type": "string" },
+        "note": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "customerName", "service", "entryType", "amountPaisa", "commissionPaisa", "paidPaisa", "duePaisa", "actorUid", "actorName", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Owner-only income and expense ledger entry in integer paisa.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "head": { "type": "string" },
+        "amountPaisa": { "type": "integer" },
+        "note": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "type", "head", "amountPaisa", "actorUid", "actorName", "createdAt", "updatedAt"]
+    },
+    "SalesMemo": {
+      "title": "SalesMemo",
+      "description": "Owner-only multi-item sales memo / receipt storing per-line cost price in integer paisa.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "memoNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "items": { "type": "array" },
+        "subtotalPaisa": { "type": "integer" },
+        "discountPaisa": { "type": "integer" },
+        "totalPaisa": { "type": "integer" },
+        "previousDuePaisa": { "type": "integer" },
+        "paidPaisa": { "type": "integer" },
+        "duePaisa": { "type": "integer" },
+        "totalCostPaisa": { "type": "integer" },
+        "note": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "memoNumber", "customerName", "items", "subtotalPaisa", "discountPaisa", "totalPaisa", "previousDuePaisa", "paidPaisa", "duePaisa", "totalCostPaisa", "actorUid", "actorName", "createdAt", "updatedAt"]
+    },
+    "PurchaseEntry": {
+      "title": "PurchaseEntry",
+      "description": "Owner-only purchase restock record updating weighted average cost.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "unit": { "type": "string" },
+        "quantity": { "type": "number" },
+        "unitCostPaisa": { "type": "integer" },
+        "totalCostPaisa": { "type": "integer" },
+        "paidPaisa": { "type": "integer" },
+        "duePaisa": { "type": "integer" },
+        "note": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "productId", "productName", "unit", "quantity", "unitCostPaisa", "totalCostPaisa", "paidPaisa", "duePaisa", "actorUid", "actorName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -187,6 +300,26 @@
     "/shops/{shopId}/stock_logs/{logId}": {
       "schema": { "$ref": "#/entities/StockLog" },
       "description": "Immutable stock change audit history"
+    },
+    "/shops/{shopId}/mfs_customers/{customerId}": {
+      "schema": { "$ref": "#/entities/MfsCustomer" },
+      "description": "Owner-only customer due ledger for bKash, Nagad, Rocket & Recharge"
+    },
+    "/shops/{shopId}/mfs_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/MfsEntry" },
+      "description": "Owner-only bKash, Nagad, Rocket, Recharge & due collection ledger entries"
+    },
+    "/shops/{shopId}/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Owner-only income and expense ledger entries"
+    },
+    "/shops/{shopId}/memos/{memoId}": {
+      "schema": { "$ref": "#/entities/SalesMemo" },
+      "description": "Owner-only multi-item sales memos and receipts"
+    },
+    "/shops/{shopId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/PurchaseEntry" },
+      "description": "Owner-only stock purchases with supplier dues"
     }
   }
 }
