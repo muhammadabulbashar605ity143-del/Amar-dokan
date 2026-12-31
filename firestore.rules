@@ -93,6 +93,7 @@ service cloud.firestore {
              (!('ownerName' in data) || data.ownerName == null || (data.ownerName is string && data.ownerName.size() <= 120)) &&
              (!('subscriptionEndsAt' in data) || data.subscriptionEndsAt == null || data.subscriptionEndsAt is timestamp) &&
              (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             (!('marketRole' in data) || data.marketRole == null || data.marketRole in ['seller', 'buyer']) &&
              isValidStringList(data.staffUids, 20) &&
              data.trialEndsAt is timestamp &&
              data.subscriptionStatus in ['trial', 'active', 'expired', 'blocked'] &&
@@ -320,6 +321,58 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidMarketplacePost(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+             data.sellerShopId is string && data.sellerShopId.size() >= 1 && data.sellerShopId.size() <= 128 &&
+             data.sellerShopName is string && data.sellerShopName.size() >= 1 && data.sellerShopName.size() <= 120 &&
+             (!('sellerPhone' in data) || data.sellerPhone == null || (data.sellerPhone is string && data.sellerPhone.size() <= 30)) &&
+             (!('sellerAddress' in data) || data.sellerAddress == null || (data.sellerAddress is string && data.sellerAddress.size() <= 200)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 1000)) &&
+             data.categoryTag in ['phone', 'charger', 'earphone', 'cover', 'battery', 'display', 'powerbank', 'accessory', 'other'] &&
+             data.condition in ['new', 'used'] &&
+             (!('brand' in data) || data.brand == null || (data.brand is string && data.brand.size() <= 80)) &&
+             data.pricePaisa is int && data.pricePaisa >= 100 && data.pricePaisa <= 100000000000 &&
+             data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000 &&
+             (!('photoBase64' in data) || data.photoBase64 == null || (data.photoBase64 is string && data.photoBase64.size() <= 260000)) &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMarketplaceOrder(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.postTitle is string && data.postTitle.size() >= 1 && data.postTitle.size() <= 160 &&
+             data.postCategoryTag in ['phone', 'charger', 'earphone', 'cover', 'battery', 'display', 'powerbank', 'accessory', 'other'] &&
+             data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+             data.sellerShopId is string && data.sellerShopId.size() >= 1 && data.sellerShopId.size() <= 128 &&
+             data.sellerShopName is string && data.sellerShopName.size() >= 1 && data.sellerShopName.size() <= 120 &&
+             (!('sellerPhone' in data) || data.sellerPhone == null || (data.sellerPhone is string && data.sellerPhone.size() <= 30)) &&
+             data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128 &&
+             data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 120 &&
+             data.buyerPhone is string && data.buyerPhone.size() >= 6 && data.buyerPhone.size() <= 30 &&
+             data.buyerAddress is string && data.buyerAddress.size() >= 3 && data.buyerAddress.size() <= 300 &&
+             (!('buyerEmail' in data) || data.buyerEmail == null || (data.buyerEmail is string && data.buyerEmail.size() <= 200)) &&
+             data.quantity is int && data.quantity >= 1 && data.quantity <= 1000 &&
+             data.unitPricePaisa is int && data.unitPricePaisa >= 100 && data.unitPricePaisa <= 100000000000 &&
+             data.totalPaisa is int && data.totalPaisa >= 100 && data.totalPaisa <= 1000000000000 &&
+             data.paymentMethod in ['cod', 'bkash'] &&
+             (!('trxId' in data) || data.trxId == null || (data.trxId is string && data.trxId.size() <= 80)) &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+             data.status in ['pending', 'confirmed', 'delivered', 'cancelled'] &&
+             (!('sellerNote' in data) || data.sellerNote == null || (data.sellerNote is string && data.sellerNote.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isOrderMatchingPost(data) {
+      let postData = get(/databases/$(database)/documents/marketplace_posts/$(data.postId)).data;
+      return postData.active == true &&
+             postData.sellerId == data.sellerId &&
+             postData.sellerShopId == data.sellerShopId &&
+             postData.pricePaisa == data.unitPricePaisa;
+    }
+
     // --- Collection Rules ---
 
     match /admins/{adminUid} {
@@ -431,7 +484,7 @@ service cloud.firestore {
                        incoming().staffUids.size() == 0 &&
                        incoming().trialEndsAt <= request.time + duration.value(15, 'd') &&
                        incoming().keys().hasAll(['ownerId', 'shopName', 'businessCategoryId', 'businessCategoryName', 'staffUids', 'trialEndsAt', 'subscriptionStatus', 'language', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['ownerId', 'shopName', 'businessCategoryId', 'businessCategoryName', 'shopPhone', 'shopAddress', 'shopPhotoUri', 'ownerEmail', 'ownerName', 'staffUids', 'trialEndsAt', 'subscriptionStatus', 'language', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'shopName', 'businessCategoryId', 'businessCategoryName', 'shopPhone', 'shopAddress', 'shopPhotoUri', 'ownerEmail', 'ownerName', 'marketRole', 'staffUids', 'trialEndsAt', 'subscriptionStatus', 'language', 'createdAt', 'updatedAt']) &&
                        isValidShop(incoming());
 
       allow update: if isSignedIn() &&
@@ -454,6 +507,7 @@ service cloud.firestore {
                              'shopPhotoUri',
                              'ownerEmail',
                              'ownerName',
+                             'marketRole',
                              'staffUids',
                              'language',
                              'updatedAt'
@@ -837,6 +891,108 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidId(shopId) && isValidId(purchaseId) &&
                          isShopOwner(shopId) && isShopWritable(shopId);
       }
+    }
+
+    // --- Mobile & Accessories E-Commerce Marketplace ---
+    match /marketplace_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (
+                    existing().active == true ||
+                    existing().sellerId == request.auth.uid ||
+                    isAdmin()
+                  );
+      allow list: if isSignedIn() && (
+                     resource.data.active == true ||
+                     resource.data.sellerId == request.auth.uid ||
+                     isAdmin()
+                   );
+      allow create: if isSignedIn() && isValidId(postId) &&
+                       isValidMarketplacePost(incoming()) &&
+                       incoming().sellerId == request.auth.uid &&
+                       isShopOwner(incoming().sellerShopId) &&
+                       isShopWritable(incoming().sellerShopId) &&
+                       incoming().keys().hasAll([
+                         'sellerId', 'sellerShopId', 'sellerShopName', 'title',
+                         'categoryTag', 'condition', 'pricePaisa', 'stockQty',
+                         'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sellerId', 'sellerShopId', 'sellerShopName', 'sellerPhone',
+                         'sellerAddress', 'title', 'description', 'categoryTag',
+                         'condition', 'brand', 'pricePaisa', 'stockQty',
+                         'photoBase64', 'active', 'createdAt', 'updatedAt'
+                       ]);
+      allow update: if isSignedIn() && isValidId(postId) &&
+                       isValidMarketplacePost(incoming()) &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().sellerShopId == existing().sellerShopId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().sellerId == request.auth.uid || isAdmin()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'sellerShopName', 'sellerPhone', 'sellerAddress',
+                         'title', 'description', 'categoryTag', 'condition',
+                         'brand', 'pricePaisa', 'stockQty', 'photoBase64',
+                         'active', 'updatedAt'
+                       ]);
+      allow delete: if isSignedIn() && isValidId(postId) &&
+                       (existing().sellerId == request.auth.uid || isAdmin());
+    }
+
+    match /marketplace_orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (
+                    existing().buyerId == request.auth.uid ||
+                    existing().sellerId == request.auth.uid ||
+                    isAdmin()
+                  );
+      allow list: if isSignedIn() && (
+                     resource.data.buyerId == request.auth.uid ||
+                     resource.data.sellerId == request.auth.uid ||
+                     isAdmin()
+                   );
+      allow create: if isSignedIn() && isValidId(orderId) &&
+                       isValidMarketplaceOrder(incoming()) &&
+                       incoming().buyerId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().totalPaisa == incoming().unitPricePaisa * incoming().quantity &&
+                       exists(/databases/$(database)/documents/marketplace_posts/$(incoming().postId)) &&
+                       isOrderMatchingPost(incoming()) &&
+                       incoming().keys().hasAll([
+                         'postId', 'postTitle', 'postCategoryTag',
+                         'sellerId', 'sellerShopId', 'sellerShopName',
+                         'buyerId', 'buyerName', 'buyerPhone', 'buyerAddress',
+                         'quantity', 'unitPricePaisa', 'totalPaisa',
+                         'paymentMethod', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'postId', 'postTitle', 'postCategoryTag',
+                         'sellerId', 'sellerShopId', 'sellerShopName', 'sellerPhone',
+                         'buyerId', 'buyerName', 'buyerPhone', 'buyerAddress', 'buyerEmail',
+                         'quantity', 'unitPricePaisa', 'totalPaisa',
+                         'paymentMethod', 'trxId', 'note', 'status', 'sellerNote',
+                         'createdAt', 'updatedAt'
+                       ]);
+      allow update: if isSignedIn() && isValidId(orderId) &&
+                       isValidMarketplaceOrder(incoming()) &&
+                       incoming().postId == existing().postId &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().sellerShopId == existing().sellerShopId &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().quantity == existing().quantity &&
+                       incoming().unitPricePaisa == existing().unitPricePaisa &&
+                       incoming().totalPaisa == existing().totalPaisa &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           (existing().sellerId == request.auth.uid || isAdmin()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sellerNote', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().buyerId == request.auth.uid &&
+                           existing().status == 'pending' &&
+                           incoming().status == 'cancelled' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isAdmin();
     }
   }
 }

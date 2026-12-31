@@ -983,5 +983,164 @@ test("Subscription bKash config, payment_requests, notices, admin control, and b
   );
 });
 
+test("Mobile & Accessories marketplace posts, orders, and tamper protection", async () => {
+  await seedOwnerShop({ subscriptionStatus: "trial", trialEndsAt: futureDays(14) });
+  const sellerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+  const buyerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(SALESMAN_UID).firestore();
+  const ts = pastDate(5000);
 
+  // Seller updates shop marketRole to 'seller'
+  await assertSucceeds(
+    sellerDb.collection("shops").doc(SHOP_ID).update({
+      marketRole: "seller",
+      updatedAt: pastDate(2000),
+    })
+  );
 
+  // Seller publishes a Mobile & Accessories post
+  await assertSucceeds(
+    sellerDb.collection("marketplace_posts").doc("post_1").set({
+      sellerId: OWNER_UID,
+      sellerShopId: SHOP_ID,
+      sellerShopName: "রহমান টেলিকম",
+      sellerPhone: "01711112222",
+      title: "Samsung 45W Original Charger",
+      description: "Brand new sealed box",
+      categoryTag: "charger",
+      condition: "new",
+      brand: "Samsung",
+      pricePaisa: 120000,
+      stockQty: 10,
+      active: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Buyer cannot spoof sellerId or edit seller post
+  await assertFails(
+    buyerDb.collection("marketplace_posts").doc("post_1").update({
+      pricePaisa: 100,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Buyer can browse active posts
+  await assertSucceeds(
+    buyerDb.collection("marketplace_posts").where("active", "==", true).get()
+  );
+
+  // Buyer CANNOT tamper with unitPricePaisa or totalPaisa
+  await assertFails(
+    buyerDb.collection("marketplace_orders").doc("ord_tampered").set({
+      postId: "post_1",
+      postTitle: "Samsung 45W Original Charger",
+      postCategoryTag: "charger",
+      sellerId: OWNER_UID,
+      sellerShopId: SHOP_ID,
+      sellerShopName: "রহমান টেলিকম",
+      buyerId: STRANGER_UID,
+      buyerName: "Karim",
+      buyerPhone: "01812345678",
+      buyerAddress: "Mirpur 10, Dhaka",
+      quantity: 2,
+      unitPricePaisa: 50000, // tampered!
+      totalPaisa: 100000,
+      paymentMethod: "cod",
+      status: "pending",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Buyer places valid order
+  await assertSucceeds(
+    buyerDb.collection("marketplace_orders").doc("ord_1").set({
+      postId: "post_1",
+      postTitle: "Samsung 45W Original Charger",
+      postCategoryTag: "charger",
+      sellerId: OWNER_UID,
+      sellerShopId: SHOP_ID,
+      sellerShopName: "রহমান টেলিকম",
+      sellerPhone: "01711112222",
+      buyerId: STRANGER_UID,
+      buyerName: "Karim",
+      buyerPhone: "01812345678",
+      buyerAddress: "Mirpur 10, Dhaka",
+      quantity: 2,
+      unitPricePaisa: 120000,
+      totalPaisa: 240000,
+      paymentMethod: "cod",
+      status: "pending",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Unrelated user cannot read order
+  await assertFails(otherDb.collection("marketplace_orders").doc("ord_1").get());
+
+  // Seller and buyer can read order via scoped queries
+  await assertSucceeds(
+    sellerDb.collection("marketplace_orders").where("sellerId", "==", OWNER_UID).get()
+  );
+  await assertSucceeds(
+    buyerDb.collection("marketplace_orders").where("buyerId", "==", STRANGER_UID).get()
+  );
+
+  // Buyer cannot mark order as delivered
+  await assertFails(
+    buyerDb.collection("marketplace_orders").doc("ord_1").update({
+      status: "delivered",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Seller can confirm order
+  await assertSucceeds(
+    sellerDb.collection("marketplace_orders").doc("ord_1").update({
+      status: "confirmed",
+      sellerNote: "Dispatched via courier",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Once confirmed, buyer cannot cancel
+  await assertFails(
+    buyerDb.collection("marketplace_orders").doc("ord_1").update({
+      status: "cancelled",
+      updatedAt: pastDate(200),
+    })
+  );
+
+  // Create another pending order and confirm buyer CAN cancel it while pending
+  await assertSucceeds(
+    buyerDb.collection("marketplace_orders").doc("ord_2").set({
+      postId: "post_1",
+      postTitle: "Samsung 45W Original Charger",
+      postCategoryTag: "charger",
+      sellerId: OWNER_UID,
+      sellerShopId: SHOP_ID,
+      sellerShopName: "রহমান টেলিকম",
+      buyerId: STRANGER_UID,
+      buyerName: "Karim",
+      buyerPhone: "01812345678",
+      buyerAddress: "Mirpur 10, Dhaka",
+      quantity: 1,
+      unitPricePaisa: 120000,
+      totalPaisa: 120000,
+      paymentMethod: "bkash",
+      trxId: "TRX9988",
+      status: "pending",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    buyerDb.collection("marketplace_orders").doc("ord_2").update({
+      status: "cancelled",
+      updatedAt: pastDate(200),
+    })
+  );
+});

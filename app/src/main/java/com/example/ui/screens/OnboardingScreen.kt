@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AppLang
 import com.example.data.BusinessCategoryCatalog
 import com.example.data.BusinessCategoryTemplate
+import com.example.data.MOBILE_CATEGORY_KEY
 import com.example.ui.components.LanguageToggleButton
 import com.example.ui.components.categoryIcon
 import com.example.ui.i18n.AppStrings
@@ -68,14 +78,16 @@ fun OnboardingScreen(
     isBusy: Boolean,
     onToggleLanguage: () -> Unit,
     onSignOut: () -> Unit,
-    onCreateShop: (shopName: String, template: BusinessCategoryTemplate) -> Unit,
+    onCreateShop: (shopName: String, template: BusinessCategoryTemplate, marketRole: String?) -> Unit,
 ) {
     var shopName by remember { mutableStateOf("") }
     var shopNameError by remember { mutableStateOf<String?>(null) }
     var selectedTemplate by remember {
         mutableStateOf(BusinessCategoryCatalog.categories.first())
     }
+    var selectedMarketRole by remember { mutableStateOf("seller") }
     var dropdownExpanded by remember { mutableStateOf(false) }
+    val isMobileCategory = selectedTemplate.key == MOBILE_CATEGORY_KEY
 
     Column(
         modifier = Modifier
@@ -326,6 +338,53 @@ fun OnboardingScreen(
                             }
                         }
 
+                        // Step 2: E-Commerce Role Picker for Mobile & Accessories
+                        AnimatedVisibility(
+                            visible = isMobileCategory,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = strings.marketRoleStepTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = strings.marketRoleStepSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    RoleChoiceOptionCard(
+                                        icon = Icons.Rounded.Campaign,
+                                        title = strings.marketRoleSellerTitle,
+                                        description = strings.marketRoleSellerDesc,
+                                        selected = selectedMarketRole == "seller",
+                                        onClick = { selectedMarketRole = "seller" },
+                                        testTag = "onboarding_role_seller",
+                                    )
+                                    RoleChoiceOptionCard(
+                                        icon = Icons.Rounded.ShoppingBag,
+                                        title = strings.marketRoleBuyerTitle,
+                                        description = strings.marketRoleBuyerDesc,
+                                        selected = selectedMarketRole == "buyer",
+                                        onClick = { selectedMarketRole = "buyer" },
+                                        testTag = "onboarding_role_buyer",
+                                    )
+                                }
+                            }
+                        }
+
                         // Highlight that bKash / Nagad / Recharge & Due Folder is built into EVERY shop
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -361,7 +420,8 @@ fun OnboardingScreen(
                                 if (shopName.trim().isEmpty()) {
                                     shopNameError = strings.shopNameRequired
                                 } else {
-                                    onCreateShop(shopName.trim(), selectedTemplate)
+                                    val role = if (isMobileCategory) selectedMarketRole else null
+                                    onCreateShop(shopName.trim(), selectedTemplate, role)
                                 }
                             },
                             enabled = !isBusy,
@@ -391,6 +451,72 @@ fun OnboardingScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleChoiceOptionCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (selected) 1.8.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }

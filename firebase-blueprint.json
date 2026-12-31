@@ -36,6 +36,7 @@
         "subscriptionEndsAt": { "type": "string", "format": "date-time", "description": "Paid subscription end timestamp" },
         "subscriptionStatus": { "type": "string", "enum": ["trial", "active", "expired", "blocked"] },
         "adminNote": { "type": "string", "description": "Optional admin note or block reason" },
+        "marketRole": { "type": "string", "enum": ["seller", "buyer"], "description": "Mobile & Accessories marketplace role" },
         "language": { "type": "string", "enum": ["bn", "en"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -330,6 +331,60 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "message", "priority", "targetType", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "MarketplacePost": {
+      "title": "MarketplacePost",
+      "description": "Mobile & Accessories product post published by a seller for buyers to browse and order.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string" },
+        "sellerShopId": { "type": "string" },
+        "sellerShopName": { "type": "string" },
+        "sellerPhone": { "type": "string" },
+        "sellerAddress": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "categoryTag": { "type": "string", "enum": ["phone", "charger", "earphone", "cover", "battery", "display", "powerbank", "accessory", "other"] },
+        "condition": { "type": "string", "enum": ["new", "used"] },
+        "brand": { "type": "string" },
+        "pricePaisa": { "type": "integer" },
+        "stockQty": { "type": "integer" },
+        "photoBase64": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerShopId", "sellerShopName", "title", "categoryTag", "condition", "pricePaisa", "stockQty", "active", "createdAt", "updatedAt"]
+    },
+    "MarketplaceOrder": {
+      "title": "MarketplaceOrder",
+      "description": "Order placed by a buyer for a seller-published Mobile & Accessories marketplace post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "postTitle": { "type": "string" },
+        "postCategoryTag": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "sellerShopId": { "type": "string" },
+        "sellerShopName": { "type": "string" },
+        "sellerPhone": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "buyerPhone": { "type": "string" },
+        "buyerAddress": { "type": "string" },
+        "buyerEmail": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "unitPricePaisa": { "type": "integer" },
+        "totalPaisa": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["cod", "bkash"] },
+        "trxId": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "delivered", "cancelled"] },
+        "sellerNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "postTitle", "postCategoryTag", "sellerId", "sellerShopId", "sellerShopName", "buyerId", "buyerName", "buyerPhone", "buyerAddress", "quantity", "unitPricePaisa", "totalPaisa", "paymentMethod", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -396,6 +451,14 @@
     "/shops/{shopId}/purchases/{purchaseId}": {
       "schema": { "$ref": "#/entities/PurchaseEntry" },
       "description": "Owner-only stock purchases with supplier dues"
+    },
+    "/marketplace_posts/{postId}": {
+      "schema": { "$ref": "#/entities/MarketplacePost" },
+      "description": "Mobile & Accessories seller-published product posts"
+    },
+    "/marketplace_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/MarketplaceOrder" },
+      "description": "Orders placed by buyers for marketplace posts"
     }
   }
 }

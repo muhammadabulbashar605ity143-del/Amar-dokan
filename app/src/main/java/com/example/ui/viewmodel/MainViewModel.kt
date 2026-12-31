@@ -355,14 +355,30 @@ class MainViewModel(
         template: BusinessCategoryTemplate,
         lang: AppLang,
         errorFallback: String,
+        marketRole: String? = null,
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.createShopWithInitialCategory(shopName, template, lang)
+            val result = repository.createShopWithInitialCategory(shopName, template, lang, marketRole)
             _isBusy.value = false
             result.onFailure {
                 _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
             }
+        }
+    }
+
+    fun updateMarketRole(
+        shopId: String,
+        marketRole: String,
+        successMsg: String,
+        errorFallback: String,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.updateMarketRole(shopId, marketRole)
+            _isBusy.value = false
+            res.onSuccess { _toastMessage.tryEmit(successMsg) }
+                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: errorFallback) }
         }
     }
 

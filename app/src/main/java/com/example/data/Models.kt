@@ -36,6 +36,7 @@ enum class AppTab {
     PRODUCTS,
     STOCK,
     CATEGORIES,
+    MARKET,
     SETTINGS,
 }
 
@@ -77,6 +78,7 @@ data class Shop(
     val subscriptionEndsAt: Timestamp? = null,
     val subscriptionStatus: String = "trial",
     val adminNote: String? = null,
+    val marketRole: String? = null, // "seller" or "buyer" for mobile & accessories
     val language: String = "bn",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
@@ -102,7 +104,65 @@ data class Shop(
         val endMs = trialEndsAt?.toDate()?.time ?: return false
         return endMs <= nowMs
     }
+
+    fun isMobileShop(): Boolean = businessCategoryId == MOBILE_CATEGORY_KEY
 }
+
+const val MOBILE_CATEGORY_KEY = "mobile"
+
+val MARKET_CATEGORY_TAGS = listOf(
+    "phone", "charger", "earphone", "cover", "battery", "display", "powerbank", "accessory", "other"
+)
+
+@Keep
+@IgnoreExtraProperties
+data class MarketplacePost(
+    @DocumentId val id: String = "",
+    val sellerId: String = "",
+    val sellerShopId: String = "",
+    val sellerShopName: String = "",
+    val sellerPhone: String? = null,
+    val sellerAddress: String? = null,
+    val title: String = "",
+    val description: String? = null,
+    val categoryTag: String = "phone",
+    val condition: String = "new", // new, used
+    val brand: String? = null,
+    val pricePaisa: Long = 0L,
+    val stockQty: Int = 1,
+    val photoBase64: String? = null,
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class MarketplaceOrder(
+    @DocumentId val id: String = "",
+    val postId: String = "",
+    val postTitle: String = "",
+    val postCategoryTag: String = "other",
+    val sellerId: String = "",
+    val sellerShopId: String = "",
+    val sellerShopName: String = "",
+    val sellerPhone: String? = null,
+    val buyerId: String = "",
+    val buyerName: String = "",
+    val buyerPhone: String = "",
+    val buyerAddress: String = "",
+    val buyerEmail: String? = null,
+    val quantity: Int = 1,
+    val unitPricePaisa: Long = 0L,
+    val totalPaisa: Long = 0L,
+    val paymentMethod: String = "cod", // cod, bkash
+    val trxId: String? = null,
+    val note: String? = null,
+    val status: String = "pending", // pending, confirmed, delivered, cancelled
+    val sellerNote: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
 
 @Keep
 @IgnoreExtraProperties

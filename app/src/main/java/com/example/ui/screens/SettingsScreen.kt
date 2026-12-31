@@ -129,6 +129,7 @@ fun SettingsScreen(
     onShowGuide: () -> Unit,
     onOpenSubscription: () -> Unit,
     onOpenAdminPanel: () -> Unit,
+    onUpdateMarketRole: (String) -> Unit = {},
     onSignOut: () -> Unit,
 ) {
     var showEditProfileDialog by remember { mutableStateOf(false) }
@@ -137,6 +138,7 @@ fun SettingsScreen(
 
     var langExpanded by remember { mutableStateOf(false) }
     var themeExpanded by remember { mutableStateOf(false) }
+    var marketRoleExpanded by remember { mutableStateOf(false) }
     var teamExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
 
@@ -226,6 +228,46 @@ fun SettingsScreen(
                 strings = strings,
                 onEditClick = { showEditProfileDialog = true },
             )
+        }
+
+        // Mobile & Accessories Marketplace Role Dropdown (Seller / Buyer)
+        if (shop.isMobileShop()) {
+            item(key = "market_role_dropdown") {
+                val roleLabel = when (shop.marketRole) {
+                    "seller" -> strings.marketRoleSellerTitle
+                    "buyer" -> strings.marketRoleBuyerTitle
+                    else -> strings.marketRoleChoosePrompt
+                }
+                SettingsDropdownCard(
+                    icon = Icons.Rounded.Storefront,
+                    title = strings.marketRoleSettingTitle,
+                    subtitle = roleLabel,
+                    expanded = marketRoleExpanded,
+                    onToggle = { marketRoleExpanded = !marketRoleExpanded },
+                    headerTestTag = "settings_market_role_dropdown",
+                ) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        SegmentedButton(
+                            selected = shop.marketRole == "seller",
+                            onClick = { onUpdateMarketRole("seller") },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2),
+                            label = { Text(strings.marketRoleSellerTitle, maxLines = 1) },
+                            modifier = Modifier.testTag("settings_role_seller"),
+                        )
+                        SegmentedButton(
+                            selected = shop.marketRole == "buyer",
+                            onClick = { onUpdateMarketRole("buyer") },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2),
+                            label = { Text(strings.marketRoleBuyerTitle, maxLines = 1) },
+                            modifier = Modifier.testTag("settings_role_buyer"),
+                        )
+                    }
+                }
+            }
         }
 
         // 2. Language Dropdown Card

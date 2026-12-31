@@ -123,6 +123,7 @@ class ShopRepository(
         shopName: String,
         template: BusinessCategoryTemplate,
         lang: AppLang,
+        marketRole: String? = null,
     ): Result<String> {
         val uid = try {
             requireUserId()
@@ -132,6 +133,7 @@ class ShopRepository(
         val shopId = shopIdForOwner(uid)
         val cleanName = shopName.trim().take(120)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Shop name required"))
+        val cleanRole = marketRole?.takeIf { it == "seller" || it == "buyer" }
         val shopRef = db.collection("shops").document(shopId)
         val userRef = db.collection("users").document(uid)
         return try {
@@ -145,6 +147,7 @@ class ShopRepository(
                 "businessCategoryName" to template.name(lang).take(120),
                 "ownerEmail" to currentUser?.email?.trim()?.takeIf { it.isNotEmpty() }?.take(200),
                 "ownerName" to currentUser?.displayName?.trim()?.takeIf { it.isNotEmpty() }?.take(120),
+                "marketRole" to cleanRole,
                 "staffUids" to emptyList<String>(),
                 "trialEndsAt" to trialEnd,
                 "subscriptionStatus" to "trial",
@@ -187,6 +190,27 @@ class ShopRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "shops/$shopId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateMarketRole(shopId: String, marketRole: String): Result<Unit> {
+        val clean = if (marketRole == "seller" || marketRole == "buyer") marketRole else {
+            return Result.failure(IllegalArgumentException("Invalid market role"))
+        }
+        return try {
+            requireUserId()
+            db.collection("shops").document(shopId).update(
+                mapOf(
+                    "marketRole" to clean,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "shops/$shopId")
             Result.failure(e)
         }
     }

@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Warehouse
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
@@ -75,6 +78,8 @@ import com.example.R
 import com.example.auth.signOutGoogle
 import com.example.data.AppLang
 import com.example.data.AppTab
+import com.example.data.MarketplacePost
+import com.example.data.MarketplaceRepository
 import com.example.data.PlatformRepository
 import com.example.data.Product
 import com.example.data.ProductWithCost
@@ -89,17 +94,20 @@ import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.IncomeExpenseScreen
+import com.example.ui.screens.MarketplaceHostScreen
 import com.example.ui.screens.MemoScreen
 import com.example.ui.screens.MfsAccountsScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProductFormScreen
 import com.example.ui.screens.ProductsScreen
+import com.example.ui.screens.PublishPostDialog
 import com.example.ui.screens.SalesPurchasesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StockAdjustDialog
 import com.example.ui.screens.StockScreen
 import com.example.ui.screens.SubscriptionScreen
 import com.example.ui.viewmodel.MainViewModel
+import com.example.ui.viewmodel.MarketplaceViewModel
 import com.example.ui.viewmodel.PlatformViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -211,6 +219,22 @@ private fun AuthenticatedShopShell(
         }
     )
 
+    val marketplaceViewModel: MarketplaceViewModel = viewModel(
+        key = "market_${user.uid}",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                MarketplaceViewModel(
+                    repository = MarketplaceRepository(db),
+                    currentUserId = user.uid,
+                    currentUser = user,
+                )
+            }
+        }
+    )
+
     val profileState by viewModel.userProfileState.collectAsStateWithLifecycle()
     val shopState by viewModel.shopState.collectAsStateWithLifecycle()
     val categoriesState by viewModel.categoriesState.collectAsStateWithLifecycle()
@@ -242,6 +266,12 @@ private fun AuthenticatedShopShell(
     val noticeBoardDismissed by platformViewModel.noticeBoardDismissed.collectAsStateWithLifecycle()
     val platformBusy by platformViewModel.isBusy.collectAsStateWithLifecycle()
 
+    val marketActivePosts by marketplaceViewModel.activePosts.collectAsStateWithLifecycle()
+    val marketMyPosts by marketplaceViewModel.myPosts.collectAsStateWithLifecycle()
+    val marketSellerOrders by marketplaceViewModel.sellerOrders.collectAsStateWithLifecycle()
+    val marketBuyerOrders by marketplaceViewModel.buyerOrders.collectAsStateWithLifecycle()
+    val marketBusy by marketplaceViewModel.isBusy.collectAsStateWithLifecycle()
+
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
         viewModel.toastMessage.collect { msg ->
@@ -250,6 +280,11 @@ private fun AuthenticatedShopShell(
     }
     LaunchedEffect(platformViewModel) {
         platformViewModel.toastMessage.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+    LaunchedEffect(marketplaceViewModel) {
+        marketplaceViewModel.toastMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg)
         }
     }
@@ -288,8 +323,8 @@ private fun AuthenticatedShopShell(
                         viewModel.syncLanguagePreference(next)
                     },
                     onSignOut = doSignOut,
-                    onCreateShop = { shopName, template ->
-                        viewModel.createShop(shopName, template, lang, strings.errGenericSave)
+                    onCreateShop = { shopName, template, marketRole ->
+                        viewModel.createShop(shopName, template, lang, strings.errGenericSave, marketRole)
                     },
                 )
                 return
@@ -328,7 +363,13 @@ private fun AuthenticatedShopShell(
     val isOwnerView = !previewAsSalesman
     val canEdit = isOwnerView && !shop.isExpired()
 
-    var activeTab by remember { mutableStateOf(AppTab.PRODUCTS) }
+    var activeTab by remember(shop.id) {
+        mutableStateOf(
+            if (shop.isMobileShop() && shop.marketRole == "buyer") AppTab.MARKET else AppTab.PRODUCTS
+        )
+    }
+    var showPublishPostDialog by remember { mutableStateOf(false) }
+    var editingMarketPost by remember { mutableStateOf<MarketplacePost?>(null) }
     var showProductForm by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<ProductWithCost?>(null) }
     var quickAdjustTarget by remember { mutableStateOf<Product?>(null) }
@@ -671,13 +712,24 @@ private fun AuthenticatedShopShell(
         shop.shopPhotoUri?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
     }
 
-    val navItems = remember(strings) {
-        listOf(
-            NavItem(AppTab.PRODUCTS, strings.tabProducts, Icons.Rounded.Home, Icons.Outlined.Home),
-            NavItem(AppTab.STOCK, strings.tabStock, Icons.Rounded.Warehouse, Icons.Outlined.Warehouse),
-            NavItem(AppTab.CATEGORIES, strings.tabCategories, Icons.Rounded.Category, Icons.Outlined.Category),
-            NavItem(AppTab.SETTINGS, strings.tabSettings, Icons.Rounded.Settings, Icons.Outlined.Settings),
-        )
+    val navItems = remember(strings, shop.businessCategoryId, shop.marketRole) {
+        buildList {
+            add(NavItem(AppTab.PRODUCTS, strings.tabProducts, Icons.Rounded.Home, Icons.Outlined.Home))
+            add(NavItem(AppTab.STOCK, strings.tabStock, Icons.Rounded.Warehouse, Icons.Outlined.Warehouse))
+            add(NavItem(AppTab.CATEGORIES, strings.tabCategories, Icons.Rounded.Category, Icons.Outlined.Category))
+            if (shop.isMobileShop()) {
+                val isSeller = shop.marketRole == "seller"
+                add(
+                    NavItem(
+                        tab = AppTab.MARKET,
+                        label = if (isSeller) strings.tabSalesBoard else strings.tabMarketplace,
+                        selectedIcon = if (isSeller) Icons.Rounded.Campaign else Icons.Rounded.Storefront,
+                        unselectedIcon = if (isSeller) Icons.Outlined.Campaign else Icons.Outlined.Storefront,
+                    )
+                )
+            }
+            add(NavItem(AppTab.SETTINGS, strings.tabSettings, Icons.Rounded.Settings, Icons.Outlined.Settings))
+        }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -807,6 +859,7 @@ private fun AuthenticatedShopShell(
                                             AppTab.PRODUCTS -> strings.tabProducts
                                             AppTab.STOCK -> strings.tabStock
                                             AppTab.CATEGORIES -> strings.tabCategories
+                                            AppTab.MARKET -> if (shop.marketRole == "seller") strings.salesBoardTitle else strings.marketplaceTitle
                                             AppTab.SETTINGS -> strings.tabSettings
                                         } + " • " + shop.businessCategoryName,
                                         style = MaterialTheme.typography.labelSmall,
@@ -873,6 +926,18 @@ private fun AuthenticatedShopShell(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.testTag("fab_add_product"),
+                        )
+                    } else if (activeTab == AppTab.MARKET && shop.isMobileShop() && shop.marketRole == "seller" && !shop.isExpired()) {
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                editingMarketPost = null
+                                showPublishPostDialog = true
+                            },
+                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            text = { Text(strings.publishPostBtn) },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.testTag("fab_publish_post"),
                         )
                     }
                 },
@@ -973,6 +1038,63 @@ private fun AuthenticatedShopShell(
                             },
                         )
 
+                        AppTab.MARKET -> MarketplaceHostScreen(
+                            shop = shop,
+                            activePosts = marketActivePosts,
+                            myPosts = marketMyPosts,
+                            sellerOrders = marketSellerOrders,
+                            buyerOrders = marketBuyerOrders,
+                            currentUserId = user.uid,
+                            defaultBuyerName = user.displayName ?: shop.shopName,
+                            isBusy = marketBusy,
+                            strings = strings,
+                            lang = lang,
+                            onSelectMarketRole = { role ->
+                                viewModel.updateMarketRole(shop.id, role, strings.savedSuccess, strings.errGenericSave)
+                            },
+                            onOpenNewPost = {
+                                editingMarketPost = null
+                                showPublishPostDialog = true
+                            },
+                            onEditPost = { post ->
+                                editingMarketPost = post
+                                showPublishPostDialog = true
+                            },
+                            onTogglePostActive = { post, isActive ->
+                                marketplaceViewModel.togglePostActive(post.id, isActive, strings.errGenericSave)
+                            },
+                            onDeletePost = { post ->
+                                marketplaceViewModel.deletePost(post.id, strings.deletedSuccess, strings.errGenericSave)
+                            },
+                            onPlaceOrder = { post, name, phone, addr, qty, pay, trx, note, done ->
+                                marketplaceViewModel.placeOrder(
+                                    post = post,
+                                    buyerName = name,
+                                    buyerPhone = phone,
+                                    buyerAddress = addr,
+                                    quantity = qty,
+                                    paymentMethod = pay,
+                                    trxId = trx,
+                                    note = note,
+                                    successMsg = strings.orderPlacedToast,
+                                    errorFallback = strings.errGenericSave,
+                                    onDone = done,
+                                )
+                            },
+                            onUpdateOrderStatus = { orderId, status ->
+                                marketplaceViewModel.updateOrderStatus(
+                                    orderId = orderId,
+                                    newStatus = status,
+                                    sellerNote = null,
+                                    successMsg = strings.savedSuccess,
+                                    errorFallback = strings.errGenericSave,
+                                )
+                            },
+                            onCancelOrder = { orderId ->
+                                marketplaceViewModel.cancelOrder(orderId, strings.savedSuccess, strings.errGenericSave)
+                            },
+                        )
+
                         AppTab.SETTINGS -> SettingsScreen(
                             shop = shop,
                             userEmail = user.email,
@@ -1018,6 +1140,9 @@ private fun AuthenticatedShopShell(
                             },
                             onOpenSubscription = { showSubscriptionScreen = true },
                             onOpenAdminPanel = { showAdminPanel = true },
+                            onUpdateMarketRole = { role ->
+                                viewModel.updateMarketRole(shop.id, role, strings.savedSuccess, strings.errGenericSave)
+                            },
                             onSignOut = doSignOut,
                         )
                     }
@@ -1046,6 +1171,42 @@ private fun AuthenticatedShopShell(
             onDismiss = {
                 showNoticeBoardManual = false
                 platformViewModel.markNoticeBoardDismissed()
+            },
+        )
+    }
+
+    if (showPublishPostDialog) {
+        PublishPostDialog(
+            existing = editingMarketPost,
+            shop = shop,
+            isBusy = marketBusy,
+            strings = strings,
+            onDismiss = {
+                showPublishPostDialog = false
+                editingMarketPost = null
+            },
+            onSave = { title, desc, catTag, cond, brand, pricePaisa, stockQty, phone, addr, photoB64, isActive ->
+                marketplaceViewModel.savePost(
+                    existing = editingMarketPost,
+                    shop = shop,
+                    title = title,
+                    description = desc,
+                    categoryTag = catTag,
+                    condition = cond,
+                    brand = brand,
+                    pricePaisa = pricePaisa,
+                    stockQty = stockQty,
+                    sellerPhone = phone,
+                    sellerAddress = addr,
+                    photoBase64 = photoB64,
+                    active = isActive,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = {
+                        showPublishPostDialog = false
+                        editingMarketPost = null
+                    },
+                )
             },
         )
     }
