@@ -130,6 +130,7 @@ fun SettingsScreen(
     onOpenSubscription: () -> Unit,
     onOpenAdminPanel: () -> Unit,
     onUpdateMarketRole: (String) -> Unit = {},
+    isBuyerMode: Boolean = false,
     onSignOut: () -> Unit,
 ) {
     var showEditProfileDialog by remember { mutableStateOf(false) }
@@ -154,8 +155,10 @@ fun SettingsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "trial") {
-            TrialStatusBanner(shop = shop, strings = strings, onClick = onOpenSubscription)
+        if (!isBuyerMode) {
+            item(key = "trial") {
+                TrialStatusBanner(shop = shop, strings = strings, onClick = onOpenSubscription)
+            }
         }
 
         // Admin Panel Entry (Strictly visible to app admin only)
@@ -336,17 +339,20 @@ fun SettingsScreen(
         }
 
         // 4. Subscription (bKash) Action Card
-        item(key = "subscription_row_card") {
-            SettingsActionRowCard(
-                icon = Icons.Rounded.Payment,
-                title = strings.subscriptionTitle,
-                subtitle = strings.subscriptionRowSubtitle,
-                onClick = onOpenSubscription,
-                testTag = "settings_subscription_row",
-            )
+        if (!isBuyerMode) {
+            item(key = "subscription_row_card") {
+                SettingsActionRowCard(
+                    icon = Icons.Rounded.Payment,
+                    title = strings.subscriptionTitle,
+                    subtitle = strings.subscriptionRowSubtitle,
+                    onClick = onOpenSubscription,
+                    testTag = "settings_subscription_row",
+                )
+            }
         }
 
         // 5. Team & Security Dropdown Card
+        if (!isBuyerMode) {
         item(key = "team_security_dropdown") {
             val teamCountSubtitle = if (lang == AppLang.BN) {
                 "${members.size} জন সেলসম্যান"
@@ -528,16 +534,19 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // 6. Quick Guide Action Card
-        item(key = "guide_row_card") {
-            SettingsActionRowCard(
-                icon = Icons.Rounded.HelpOutline,
-                title = strings.showGuide,
-                subtitle = null,
-                onClick = onShowGuide,
-                testTag = "settings_guide_row",
-            )
+        if (!isBuyerMode) {
+            item(key = "guide_row_card") {
+                SettingsActionRowCard(
+                    icon = Icons.Rounded.HelpOutline,
+                    title = strings.showGuide,
+                    subtitle = null,
+                    onClick = onShowGuide,
+                    testTag = "settings_guide_row",
+                )
+            }
         }
 
         // 7. Account / Sign Out Dropdown Card

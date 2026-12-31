@@ -210,11 +210,12 @@ fun MarketplaceHostScreen(
                     lang = lang,
                     onUpdateStatus = onUpdateOrderStatus,
                 )
-                else -> BrowseMarketPostsList(
+                else -> EcommerceProductGrid(
                     posts = activePosts,
                     currentUserId = currentUserId,
                     strings = strings,
                     lang = lang,
+                    showHeroBanner = false,
                     onSelectPost = { selectedPostForOrder = it },
                 )
             }

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Warehouse
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Warehouse
@@ -92,6 +94,9 @@ import com.example.ui.components.NoticeBoardDialog
 import com.example.ui.i18n.AppStrings
 import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.BuyerHomeScreen
+import com.example.ui.screens.BuyerOrdersTabScreen
+import com.example.ui.screens.BuyerShopsScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.IncomeExpenseScreen
 import com.example.ui.screens.MarketplaceHostScreen
@@ -360,13 +365,17 @@ private fun AuthenticatedShopShell(
     val allProductsCount = (productsWithCostState as? UiState.Success)?.data?.size ?: 0
     val stockLogs = (stockLogsState as? UiState.Success)?.data.orEmpty()
 
+    val isBuyerMode = shop.isMobileShop() && shop.marketRole == "buyer"
     val isOwnerView = !previewAsSalesman
     val canEdit = isOwnerView && !shop.isExpired()
 
     var activeTab by remember(shop.id) {
-        mutableStateOf(
-            if (shop.isMobileShop() && shop.marketRole == "buyer") AppTab.MARKET else AppTab.PRODUCTS
-        )
+        mutableStateOf(AppTab.PRODUCTS)
+    }
+    LaunchedEffect(isBuyerMode) {
+        if (isBuyerMode && activeTab == AppTab.STOCK) {
+            activeTab = AppTab.PRODUCTS
+        }
     }
     var showPublishPostDialog by remember { mutableStateOf(false) }
     var editingMarketPost by remember { mutableStateOf<MarketplacePost?>(null) }
@@ -714,21 +723,28 @@ private fun AuthenticatedShopShell(
 
     val navItems = remember(strings, shop.businessCategoryId, shop.marketRole) {
         buildList {
-            add(NavItem(AppTab.PRODUCTS, strings.tabProducts, Icons.Rounded.Home, Icons.Outlined.Home))
-            add(NavItem(AppTab.STOCK, strings.tabStock, Icons.Rounded.Warehouse, Icons.Outlined.Warehouse))
-            add(NavItem(AppTab.CATEGORIES, strings.tabCategories, Icons.Rounded.Category, Icons.Outlined.Category))
-            if (shop.isMobileShop()) {
-                val isSeller = shop.marketRole == "seller"
-                add(
-                    NavItem(
-                        tab = AppTab.MARKET,
-                        label = if (isSeller) strings.tabSalesBoard else strings.tabMarketplace,
-                        selectedIcon = if (isSeller) Icons.Rounded.Campaign else Icons.Rounded.Storefront,
-                        unselectedIcon = if (isSeller) Icons.Outlined.Campaign else Icons.Outlined.Storefront,
+            if (isBuyerMode) {
+                add(NavItem(AppTab.PRODUCTS, strings.tabProducts, Icons.Rounded.Home, Icons.Outlined.Home))
+                add(NavItem(AppTab.CATEGORIES, strings.buyerTabShops, Icons.Rounded.Storefront, Icons.Outlined.Storefront))
+                add(NavItem(AppTab.MARKET, strings.buyerTabOrders, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong))
+                add(NavItem(AppTab.SETTINGS, strings.tabSettings, Icons.Rounded.Settings, Icons.Outlined.Settings))
+            } else {
+                add(NavItem(AppTab.PRODUCTS, strings.tabProducts, Icons.Rounded.Home, Icons.Outlined.Home))
+                add(NavItem(AppTab.STOCK, strings.tabStock, Icons.Rounded.Warehouse, Icons.Outlined.Warehouse))
+                add(NavItem(AppTab.CATEGORIES, strings.tabCategories, Icons.Rounded.Category, Icons.Outlined.Category))
+                if (shop.isMobileShop()) {
+                    val isSeller = shop.marketRole == "seller"
+                    add(
+                        NavItem(
+                            tab = AppTab.MARKET,
+                            label = if (isSeller) strings.tabSalesBoard else strings.tabMarketplace,
+                            selectedIcon = if (isSeller) Icons.Rounded.Campaign else Icons.Rounded.Storefront,
+                            unselectedIcon = if (isSeller) Icons.Outlined.Campaign else Icons.Outlined.Storefront,
+                        )
                     )
-                )
+                }
+                add(NavItem(AppTab.SETTINGS, strings.tabSettings, Icons.Rounded.Settings, Icons.Outlined.Settings))
             }
-            add(NavItem(AppTab.SETTINGS, strings.tabSettings, Icons.Rounded.Settings, Icons.Outlined.Settings))
         }
     }
 
@@ -855,13 +871,22 @@ private fun AuthenticatedShopShell(
                                         color = MaterialTheme.colorScheme.onPrimary,
                                     )
                                     Text(
-                                        text = when (activeTab) {
-                                            AppTab.PRODUCTS -> strings.tabProducts
-                                            AppTab.STOCK -> strings.tabStock
-                                            AppTab.CATEGORIES -> strings.tabCategories
-                                            AppTab.MARKET -> if (shop.marketRole == "seller") strings.salesBoardTitle else strings.marketplaceTitle
-                                            AppTab.SETTINGS -> strings.tabSettings
-                                        } + " • " + shop.businessCategoryName,
+                                        text = if (isBuyerMode) {
+                                            when (activeTab) {
+                                                AppTab.PRODUCTS, AppTab.STOCK -> strings.tabProducts
+                                                AppTab.CATEGORIES -> strings.buyerTabShops
+                                                AppTab.MARKET -> strings.buyerTabOrders
+                                                AppTab.SETTINGS -> strings.tabSettings
+                                            } + " • " + strings.marketplaceTitle
+                                        } else {
+                                            when (activeTab) {
+                                                AppTab.PRODUCTS -> strings.tabProducts
+                                                AppTab.STOCK -> strings.tabStock
+                                                AppTab.CATEGORIES -> strings.tabCategories
+                                                AppTab.MARKET -> if (shop.marketRole == "seller") strings.salesBoardTitle else strings.marketplaceTitle
+                                                AppTab.SETTINGS -> strings.tabSettings
+                                            } + " • " + shop.businessCategoryName
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
                                         maxLines = 1,
@@ -915,7 +940,7 @@ private fun AuthenticatedShopShell(
                     }
                 },
                 floatingActionButton = {
-                    if (activeTab == AppTab.PRODUCTS && canEdit && allProductsCount > 0) {
+                    if (activeTab == AppTab.PRODUCTS && !isBuyerMode && canEdit && allProductsCount > 0) {
                         ExtendedFloatingActionButton(
                             onClick = {
                                 editingProduct = null
@@ -946,7 +971,32 @@ private fun AuthenticatedShopShell(
             ) { innerPadding ->
                 Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                     when (activeTab) {
-                        AppTab.PRODUCTS -> ProductsScreen(
+                        AppTab.PRODUCTS -> if (isBuyerMode) {
+                            BuyerHomeScreen(
+                                shop = shop,
+                                activePosts = marketActivePosts,
+                                currentUserId = user.uid,
+                                defaultBuyerName = user.displayName ?: shop.shopName,
+                                isBusy = marketBusy,
+                                strings = strings,
+                                lang = lang,
+                                onPlaceOrder = { post, name, phone, addr, qty, pay, trx, note, done ->
+                                    marketplaceViewModel.placeOrder(
+                                        post = post,
+                                        buyerName = name,
+                                        buyerPhone = phone,
+                                        buyerAddress = addr,
+                                        quantity = qty,
+                                        paymentMethod = pay,
+                                        trxId = trx,
+                                        note = note,
+                                        successMsg = strings.orderPlacedToast,
+                                        errorFallback = strings.errGenericSave,
+                                        onDone = done,
+                                    )
+                                },
+                            )
+                        } else ProductsScreen(
                             shop = shop,
                             categories = categories,
                             allProductsCount = allProductsCount,
@@ -994,7 +1044,32 @@ private fun AuthenticatedShopShell(
                             },
                         )
 
-                        AppTab.STOCK -> StockScreen(
+                        AppTab.STOCK -> if (isBuyerMode) {
+                            BuyerHomeScreen(
+                                shop = shop,
+                                activePosts = marketActivePosts,
+                                currentUserId = user.uid,
+                                defaultBuyerName = user.displayName ?: shop.shopName,
+                                isBusy = marketBusy,
+                                strings = strings,
+                                lang = lang,
+                                onPlaceOrder = { post, name, phone, addr, qty, pay, trx, note, done ->
+                                    marketplaceViewModel.placeOrder(
+                                        post = post,
+                                        buyerName = name,
+                                        buyerPhone = phone,
+                                        buyerAddress = addr,
+                                        quantity = qty,
+                                        paymentMethod = pay,
+                                        trxId = trx,
+                                        note = note,
+                                        successMsg = strings.orderPlacedToast,
+                                        errorFallback = strings.errGenericSave,
+                                        onDone = done,
+                                    )
+                                },
+                            )
+                        } else StockScreen(
                             shop = shop,
                             products = (productsWithCostState as? UiState.Success)?.data.orEmpty(),
                             metrics = metrics,
@@ -1015,7 +1090,32 @@ private fun AuthenticatedShopShell(
                             },
                         )
 
-                        AppTab.CATEGORIES -> CategoriesScreen(
+                        AppTab.CATEGORIES -> if (isBuyerMode) {
+                            BuyerShopsScreen(
+                                buyerShop = shop,
+                                activePosts = marketActivePosts,
+                                currentUserId = user.uid,
+                                defaultBuyerName = user.displayName ?: shop.shopName,
+                                isBusy = marketBusy,
+                                strings = strings,
+                                lang = lang,
+                                onPlaceOrder = { post, name, phone, addr, qty, pay, trx, note, done ->
+                                    marketplaceViewModel.placeOrder(
+                                        post = post,
+                                        buyerName = name,
+                                        buyerPhone = phone,
+                                        buyerAddress = addr,
+                                        quantity = qty,
+                                        paymentMethod = pay,
+                                        trxId = trx,
+                                        note = note,
+                                        successMsg = strings.orderPlacedToast,
+                                        errorFallback = strings.errGenericSave,
+                                        onDone = done,
+                                    )
+                                },
+                            )
+                        } else CategoriesScreen(
                             shop = shop,
                             categories = categories,
                             businesses = businesses,
@@ -1038,7 +1138,16 @@ private fun AuthenticatedShopShell(
                             },
                         )
 
-                        AppTab.MARKET -> MarketplaceHostScreen(
+                        AppTab.MARKET -> if (isBuyerMode) {
+                            BuyerOrdersTabScreen(
+                                orders = marketBuyerOrders,
+                                strings = strings,
+                                lang = lang,
+                                onCancelOrder = { orderId ->
+                                    marketplaceViewModel.cancelOrder(orderId, strings.savedSuccess, strings.errGenericSave)
+                                },
+                            )
+                        } else MarketplaceHostScreen(
                             shop = shop,
                             activePosts = marketActivePosts,
                             myPosts = marketMyPosts,
@@ -1143,6 +1252,7 @@ private fun AuthenticatedShopShell(
                             onUpdateMarketRole = { role ->
                                 viewModel.updateMarketRole(shop.id, role, strings.savedSuccess, strings.errGenericSave)
                             },
+                            isBuyerMode = isBuyerMode,
                             onSignOut = doSignOut,
                         )
                     }
@@ -1152,11 +1262,12 @@ private fun AuthenticatedShopShell(
     }
 
     val shouldAutoShowNotice =
-        productsWithCostState is UiState.Success &&
+        !isBuyerMode &&
+            productsWithCostState is UiState.Success &&
             !noticeBoardDismissed &&
             (lowStockProducts.isNotEmpty() || userNotices.isNotEmpty())
 
-    if (showNoticeBoardManual || shouldAutoShowNotice) {
+    if (!isBuyerMode && (showNoticeBoardManual || shouldAutoShowNotice)) {
         NoticeBoardDialog(
             lowStockProducts = lowStockProducts,
             adminNotices = userNotices,
