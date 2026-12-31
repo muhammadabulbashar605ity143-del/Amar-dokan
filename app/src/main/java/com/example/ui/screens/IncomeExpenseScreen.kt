@@ -85,6 +85,9 @@ fun IncomeExpenseScreen(
     strings: AppStrings,
     lang: AppLang,
     snackbarHostState: SnackbarHostState,
+    initialFilterMode: String = "today",
+    defaultEntryType: String = "expense",
+    customTitle: String? = null,
     onBack: () -> Unit,
     onAddEntry: (type: String, head: String, amountPaisa: Long, note: String?, onDone: () -> Unit) -> Unit,
     onDeleteEntry: (LedgerEntry) -> Unit,
@@ -93,7 +96,7 @@ fun IncomeExpenseScreen(
 
     val context = LocalContext.current
     val canEdit = isOwnerView && !shop.isExpired()
-    var filterMode by remember { mutableStateOf("today") } // today, all, income, expense
+    var filterMode by remember(initialFilterMode) { mutableStateOf(initialFilterMode) } // today, all, income, expense
     var showAddDialog by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<LedgerEntry?>(null) }
 
@@ -125,7 +128,7 @@ fun IncomeExpenseScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = strings.folderIncomeExpenseTitle,
+                        text = customTitle ?: strings.folderIncomeExpenseTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary,
@@ -140,7 +143,16 @@ fun IncomeExpenseScreen(
                 }
                 if (isOwnerView) {
                     IconButton(
-                        onClick = { HtmlPrintHelper.printIncomeExpenseReport(context, shop, filteredEntries, summary, lang) },
+                        onClick = {
+                            HtmlPrintHelper.printIncomeExpenseReport(
+                                context = context,
+                                shop = shop,
+                                entries = filteredEntries,
+                                summary = summary,
+                                lang = lang,
+                                titleOverride = customTitle ?: strings.folderIncomeExpenseTitle,
+                            )
+                        },
                         modifier = Modifier.testTag("ie_print_button"),
                     ) {
                         Icon(
@@ -184,33 +196,64 @@ fun IncomeExpenseScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(strings.ieTodayIncome, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                formatTaka(summary.todayIncomePaisa, lang, false),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(strings.ieTodayIncome, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    formatTaka(summary.todayIncomePaisa, lang, false),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    "${strings.totalShort}: ${formatTaka(summary.totalIncomePaisa, lang, false)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(strings.ieTodayExpense, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    formatTaka(summary.todayExpensePaisa, lang, false),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    "${strings.totalShort}: ${formatTaka(summary.totalExpensePaisa, lang, false)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                     Surface(
                         shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(strings.ieTodayExpense, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(strings.ieTodayProfit, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                             Text(
-                                formatTaka(summary.todayExpensePaisa, lang, false),
+                                formatTaka(summary.todayProfitPaisa, lang, false),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -218,26 +261,6 @@ fun IncomeExpenseScreen(
                         }
                     }
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(strings.ieTodayProfit, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            formatTaka(summary.todayProfitPaisa, lang, false),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    }
-                }
-            }
 
             // Filter Chips
             Row(
@@ -345,6 +368,7 @@ fun IncomeExpenseScreen(
 
     if (showAddDialog) {
         AddLedgerEntryDialog(
+            defaultType = defaultEntryType,
             isBusy = isBusy,
             strings = strings,
             onDismiss = { showAddDialog = false },
@@ -373,12 +397,13 @@ fun IncomeExpenseScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddLedgerEntryDialog(
+    defaultType: String,
     isBusy: Boolean,
     strings: AppStrings,
     onDismiss: () -> Unit,
     onSave: (type: String, head: String, amountPaisa: Long, note: String?) -> Unit,
 ) {
-    var type by remember { mutableStateOf("expense") }
+    var type by remember(defaultType) { mutableStateOf(defaultType) }
     var head by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }

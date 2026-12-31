@@ -54,6 +54,11 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+const val ADMIN_EMAIL = "muhammadabulbashar605ity143@gmail.com"
+
+fun isAppAdmin(email: String?): Boolean =
+    email?.trim()?.lowercase() == ADMIN_EMAIL
+
 @Keep
 @IgnoreExtraProperties
 data class Shop(
@@ -62,27 +67,128 @@ data class Shop(
     val shopName: String = "",
     val businessCategoryId: String = "",
     val businessCategoryName: String = "",
+    val shopPhone: String? = null,
+    val shopAddress: String? = null,
+    val shopPhotoUri: String? = null,
+    val ownerEmail: String? = null,
+    val ownerName: String? = null,
     val staffUids: List<String> = emptyList(),
     val trialEndsAt: Timestamp? = null,
+    val subscriptionEndsAt: Timestamp? = null,
     val subscriptionStatus: String = "trial",
+    val adminNote: String? = null,
     val language: String = "bn",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
+    fun effectiveExpiryTimestamp(): Timestamp? =
+        if (subscriptionStatus == "active") subscriptionEndsAt ?: trialEndsAt else trialEndsAt
+
     fun remainingTrialDays(nowMs: Long = System.currentTimeMillis()): Int {
-        val endMs = trialEndsAt?.toDate()?.time ?: return 0
+        val endMs = effectiveExpiryTimestamp()?.toDate()?.time ?: return 0
         val diff = endMs - nowMs
         if (diff <= 0L) return 0
         return ((diff + 86_400_000L - 1L) / 86_400_000L).toInt()
     }
 
+    fun isBlocked(): Boolean = subscriptionStatus == "blocked"
+
     fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean {
-        if (subscriptionStatus == "active") return false
-        if (subscriptionStatus == "expired") return true
+        if (subscriptionStatus == "blocked" || subscriptionStatus == "expired") return true
+        if (subscriptionStatus == "active") {
+            val endMs = subscriptionEndsAt?.toDate()?.time ?: return false
+            return endMs <= nowMs
+        }
         val endMs = trialEndsAt?.toDate()?.time ?: return false
         return endMs <= nowMs
     }
 }
+
+@Keep
+@IgnoreExtraProperties
+data class SubscriptionConfig(
+    @DocumentId val id: String = "subscription",
+    val bkashNumber: String = "01700000000",
+    val bkashType: String = "personal", // personal, merchant, agent
+    val monthlyPriceTaka: Int = 199,
+    val halfYearlyPriceTaka: Int = 999,
+    val yearlyPriceTaka: Int = 1799,
+    val instructions: String? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    fun plans(lang: AppLang): List<SubscriptionPlan> {
+        val bn = lang == AppLang.BN
+        return listOf(
+            SubscriptionPlan(
+                id = "monthly",
+                label = if (bn) "মাসিক (১ মাস)" else "Monthly (1 Month)",
+                durationDays = 30,
+                priceTaka = monthlyPriceTaka,
+                badge = null,
+            ),
+            SubscriptionPlan(
+                id = "half_yearly",
+                label = if (bn) "ষাণ্মাসিক (৬ মাস)" else "Half-Yearly (6 Months)",
+                durationDays = 180,
+                priceTaka = halfYearlyPriceTaka,
+                badge = if (bn) "জনপ্রিয়" else "Popular",
+            ),
+            SubscriptionPlan(
+                id = "yearly",
+                label = if (bn) "বার্ষিক (১২ মাস)" else "Yearly (12 Months)",
+                durationDays = 365,
+                priceTaka = yearlyPriceTaka,
+                badge = if (bn) "সেরা সাশ্রয়" else "Best Value",
+            ),
+        )
+    }
+}
+
+data class SubscriptionPlan(
+    val id: String,
+    val label: String,
+    val durationDays: Int,
+    val priceTaka: Int,
+    val badge: String?,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PaymentRequest(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val shopId: String = "",
+    val shopName: String = "",
+    val userEmail: String? = null,
+    val planId: String = "monthly",
+    val planLabel: String = "",
+    val durationDays: Int = 30,
+    val amountPaisa: Long = 0L,
+    val bkashSenderNumber: String = "",
+    val trxId: String = "",
+    val note: String? = null,
+    val status: String = "pending", // pending, approved, rejected
+    val adminNote: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AdminNotice(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val message: String = "",
+    val priority: String = "info", // info, warning, urgent
+    val targetType: String = "all", // all, shop
+    val targetShopId: String? = null,
+    val targetShopName: String? = null,
+    val targetOwnerId: String? = null,
+    val active: Boolean = true,
+    val createdByUid: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -461,6 +567,40 @@ fun isSameDhakaDay(ts: Timestamp?, nowMs: Long = System.currentTimeMillis()): Bo
     val cal2 = Calendar.getInstance(DHAKA_TIME_ZONE).apply { timeInMillis = nowMs }
     return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) &&
         cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)
+}
+
+fun currentDhakaYearMonth(nowMs: Long = System.currentTimeMillis()): Pair<Int, Int> {
+    val cal = Calendar.getInstance(DHAKA_TIME_ZONE).apply { timeInMillis = nowMs }
+    return cal.get(Calendar.YEAR) to cal.get(Calendar.MONTH)
+}
+
+fun isSameDhakaMonth(ts: Timestamp?, year: Int, monthZeroBased: Int): Boolean {
+    val d = ts?.toDate() ?: run {
+        val (cy, cm) = currentDhakaYearMonth()
+        return cy == year && cm == monthZeroBased
+    }
+    val cal = Calendar.getInstance(DHAKA_TIME_ZONE).apply { time = d }
+    return cal.get(Calendar.YEAR) == year && cal.get(Calendar.MONTH) == monthZeroBased
+}
+
+private val bnMonths = arrayOf(
+    "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
+    "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর",
+)
+
+private val enMonths = arrayOf(
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+fun monthName(monthZeroBased: Int, lang: AppLang): String {
+    val idx = monthZeroBased.coerceIn(0, 11)
+    return if (lang == AppLang.BN) bnMonths[idx] else enMonths[idx]
+}
+
+fun formatDhakaMonthYear(year: Int, monthZeroBased: Int, lang: AppLang): String {
+    val yr = if (lang == AppLang.BN) year.toString().toBanglaDigits() else year.toString()
+    return "${monthName(monthZeroBased, lang)} $yr"
 }
 
 fun generateMemoNumber(): String {

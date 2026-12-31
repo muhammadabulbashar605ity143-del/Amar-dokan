@@ -26,7 +26,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email' in request.auth.token &&
+         request.auth.token.email == 'muhammadabulbashar605ity143@gmail.com' &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true)
+      );
     }
 
     function shopDoc(shopId) {
@@ -47,7 +53,8 @@ service cloud.firestore {
 
     function isShopWritable(shopId) {
       let data = shopDoc(shopId).data;
-      return data.subscriptionStatus == 'active' ||
+      return (data.subscriptionStatus == 'active' &&
+              (!('subscriptionEndsAt' in data) || data.subscriptionEndsAt == null || data.subscriptionEndsAt > request.time)) ||
              (data.subscriptionStatus == 'trial' && data.trialEndsAt > request.time);
     }
 
@@ -79,10 +86,59 @@ service cloud.firestore {
              data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
              data.businessCategoryId is string && data.businessCategoryId.size() >= 1 && data.businessCategoryId.size() <= 64 &&
              data.businessCategoryName is string && data.businessCategoryName.size() >= 1 && data.businessCategoryName.size() <= 120 &&
+             (!('shopPhone' in data) || data.shopPhone == null || (data.shopPhone is string && data.shopPhone.size() <= 30)) &&
+             (!('shopAddress' in data) || data.shopAddress == null || (data.shopAddress is string && data.shopAddress.size() <= 300)) &&
+             (!('shopPhotoUri' in data) || data.shopPhotoUri == null || (data.shopPhotoUri is string && data.shopPhotoUri.size() <= 500)) &&
+             (!('ownerEmail' in data) || data.ownerEmail == null || (data.ownerEmail is string && data.ownerEmail.size() <= 200)) &&
+             (!('ownerName' in data) || data.ownerName == null || (data.ownerName is string && data.ownerName.size() <= 120)) &&
+             (!('subscriptionEndsAt' in data) || data.subscriptionEndsAt == null || data.subscriptionEndsAt is timestamp) &&
+             (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 300)) &&
              isValidStringList(data.staffUids, 20) &&
              data.trialEndsAt is timestamp &&
-             data.subscriptionStatus in ['trial', 'active', 'expired'] &&
+             data.subscriptionStatus in ['trial', 'active', 'expired', 'blocked'] &&
              data.language in ['bn', 'en'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.bkashNumber is string && data.bkashNumber.size() >= 6 && data.bkashNumber.size() <= 30 &&
+             data.bkashType in ['personal', 'merchant', 'agent'] &&
+             data.monthlyPriceTaka is int && data.monthlyPriceTaka >= 1 && data.monthlyPriceTaka <= 1000000 &&
+             data.halfYearlyPriceTaka is int && data.halfYearlyPriceTaka >= 1 && data.halfYearlyPriceTaka <= 1000000 &&
+             data.yearlyPriceTaka is int && data.yearlyPriceTaka >= 1 && data.yearlyPriceTaka <= 1000000 &&
+             (!('instructions' in data) || data.instructions == null || (data.instructions is string && data.instructions.size() <= 500)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPaymentRequest(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.shopId is string && data.shopId.size() >= 1 && data.shopId.size() <= 128 &&
+             data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+             (!('userEmail' in data) || data.userEmail == null || (data.userEmail is string && data.userEmail.size() <= 200)) &&
+             data.planId in ['monthly', 'half_yearly', 'yearly'] &&
+             data.planLabel is string && data.planLabel.size() >= 1 && data.planLabel.size() <= 80 &&
+             data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 400 &&
+             data.amountPaisa is int && data.amountPaisa >= 100 && data.amountPaisa <= 100000000 &&
+             data.bkashSenderNumber is string && data.bkashSenderNumber.size() >= 6 && data.bkashSenderNumber.size() <= 30 &&
+             data.trxId is string && data.trxId.size() >= 4 && data.trxId.size() <= 80 &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotice(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+             data.priority in ['info', 'warning', 'urgent'] &&
+             data.targetType in ['all', 'shop'] &&
+             (!('targetShopId' in data) || data.targetShopId == null || (data.targetShopId is string && data.targetShopId.size() <= 128)) &&
+             (!('targetShopName' in data) || data.targetShopName == null || (data.targetShopName is string && data.targetShopName.size() <= 120)) &&
+             (!('targetOwnerId' in data) || data.targetOwnerId == null || (data.targetOwnerId is string && data.targetOwnerId.size() <= 128)) &&
+             data.active is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -273,7 +329,7 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      allow list: if false;
+      allow list: if isAdmin();
 
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
@@ -296,13 +352,77 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /app_config/{docId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(docId) && isValidAppConfig(incoming()) &&
+                               incoming().keys().hasAll(['bkashNumber', 'bkashType', 'monthlyPriceTaka', 'halfYearlyPriceTaka', 'yearlyPriceTaka', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['bkashNumber', 'bkashType', 'monthlyPriceTaka', 'halfYearlyPriceTaka', 'yearlyPriceTaka', 'instructions', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /payment_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) &&
+                    (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       isValidPaymentRequest(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       isShopOwner(incoming().shopId) &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'shopId', 'shopName', 'planId', 'planLabel',
+                         'durationDays', 'amountPaisa', 'bkashSenderNumber', 'trxId',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'shopId', 'shopName', 'userEmail', 'planId', 'planLabel',
+                         'durationDays', 'amountPaisa', 'bkashSenderNumber', 'trxId', 'note',
+                         'status', 'adminNote', 'createdAt', 'updatedAt'
+                       ]);
+      allow update: if isAdmin() && isValidId(requestId) &&
+                       isValidPaymentRequest(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().shopId == existing().shopId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /notices/{noticeId} {
+      allow get: if isSignedIn() && isValidId(noticeId) && (
+                    isAdmin() ||
+                    (existing().active == true && (existing().targetType == 'all' || existing().targetOwnerId == request.auth.uid))
+                  );
+      allow list: if isSignedIn() && (
+                     isAdmin() ||
+                     (resource.data.active == true && resource.data.targetType == 'all') ||
+                     (resource.data.active == true && resource.data.targetOwnerId == request.auth.uid)
+                   );
+      allow create: if isAdmin() && isValidId(noticeId) &&
+                       isValidNotice(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'title', 'message', 'priority', 'targetType', 'active', 'createdByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'message', 'priority', 'targetType', 'targetShopId', 'targetShopName', 'targetOwnerId',
+                         'active', 'createdByUid', 'createdAt', 'updatedAt'
+                       ]);
+      allow update: if isAdmin() && isValidId(noticeId) &&
+                       isValidNotice(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().createdByUid == existing().createdByUid;
+      allow delete: if isAdmin();
+    }
+
     match /shops/{shopId} {
       allow get: if isSignedIn() &&
                     isValidId(shopId) &&
                     (existing().ownerId == request.auth.uid || request.auth.uid in existing().staffUids || isAdmin());
 
       allow list: if isSignedIn() &&
-                     (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.staffUids);
+                     (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.staffUids || isAdmin());
 
       allow create: if isSignedIn() &&
                        isValidId(shopId) &&
@@ -311,7 +431,7 @@ service cloud.firestore {
                        incoming().staffUids.size() == 0 &&
                        incoming().trialEndsAt <= request.time + duration.value(15, 'd') &&
                        incoming().keys().hasAll(['ownerId', 'shopName', 'businessCategoryId', 'businessCategoryName', 'staffUids', 'trialEndsAt', 'subscriptionStatus', 'language', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['ownerId', 'shopName', 'businessCategoryId', 'businessCategoryName', 'staffUids', 'trialEndsAt', 'subscriptionStatus', 'language', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'shopName', 'businessCategoryId', 'businessCategoryName', 'shopPhone', 'shopAddress', 'shopPhotoUri', 'ownerEmail', 'ownerName', 'staffUids', 'trialEndsAt', 'subscriptionStatus', 'language', 'createdAt', 'updatedAt']) &&
                        isValidShop(incoming());
 
       allow update: if isSignedIn() &&
@@ -329,6 +449,11 @@ service cloud.firestore {
                              'shopName',
                              'businessCategoryId',
                              'businessCategoryName',
+                             'shopPhone',
+                             'shopAddress',
+                             'shopPhotoUri',
+                             'ownerEmail',
+                             'ownerName',
                              'staffUids',
                              'language',
                              'updatedAt'

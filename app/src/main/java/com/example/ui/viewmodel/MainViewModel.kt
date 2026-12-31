@@ -376,6 +376,29 @@ class MainViewModel(
         }
     }
 
+    fun updateShopProfile(
+        shopId: String,
+        shopName: String,
+        shopPhone: String?,
+        shopAddress: String?,
+        shopPhotoUri: String?,
+        successMsg: String,
+        errorFallback: String,
+        onDone: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.updateShopProfile(shopId, shopName, shopPhone, shopAddress, shopPhotoUri)
+            _isBusy.value = false
+            res.onSuccess {
+                _toastMessage.tryEmit(successMsg)
+                onDone()
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
     fun saveProduct(
         shopId: String,
         existing: Product?,

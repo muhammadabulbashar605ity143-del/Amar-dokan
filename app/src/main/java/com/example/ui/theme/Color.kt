@@ -35,8 +35,8 @@ val StatusLowStockContainerDark = Color(0xFF431E0B)
 val StatusOutOfStockDark = Color(0xFFFF5A5A)
 val StatusOutOfStockContainerDark = Color(0xFF4C0B0B)
 
-// Neutrals — Pure Crisp White Light Theme
-val LightBackground = Color(0xFFFFFFFF)
+// Neutrals — Soft Neutral Canvas with Pure White Cards
+val LightBackground = Color(0xFFF3F4F6)
 val LightSurface = Color(0xFFFFFFFF)
 val LightSurfaceVariant = Color(0xFFFFF5F5)
 val LightSurfaceContainerLow = Color(0xFFFFFAFA)

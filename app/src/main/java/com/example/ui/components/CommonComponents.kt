@@ -89,12 +89,13 @@ fun LanguageToggleButton(
 fun TrialStatusBanner(
     shop: Shop,
     strings: AppStrings,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val statusColors = LocalDokanStatusColors.current
     val expired = shop.isExpired()
     val daysLeft = shop.remainingTrialDays()
-    val isActiveSub = shop.subscriptionStatus == "active"
+    val isActiveSub = shop.subscriptionStatus == "active" && !expired
 
     val bg = when {
         expired -> statusColors.outOfStockContainer
@@ -122,14 +123,11 @@ fun TrialStatusBanner(
         else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     }
 
-    Surface(
-        color = bg,
-        border = BorderStroke(1.dp, borderColor),
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("trial_status_banner"),
-    ) {
+    val baseModifier = modifier
+        .fillMaxWidth()
+        .testTag("trial_status_banner")
+
+    val content: @Composable () -> Unit = {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -145,7 +143,9 @@ fun TrialStatusBanner(
                 Text(
                     text = when {
                         expired -> strings.trialExpiredTitle
-                        isActiveSub -> strings.subscriptionActive
+                        isActiveSub -> strings.activeUntilLabel(
+                            com.example.data.formatDhakaDateOnly(shop.effectiveExpiryTimestamp(), strings.lang)
+                        )
                         else -> strings.trialCountdown(daysLeft).let {
                             if (strings.lang == AppLang.BN) it.replace(
                                 daysLeft.toString(),
@@ -164,7 +164,40 @@ fun TrialStatusBanner(
                     )
                 }
             }
+            if (onClick != null && !isActiveSub) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        text = strings.subscribeNowBtn,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
         }
+    }
+
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            color = bg,
+            border = BorderStroke(1.dp, borderColor),
+            shape = MaterialTheme.shapes.medium,
+            modifier = baseModifier,
+            content = content,
+        )
+    } else {
+        Surface(
+            color = bg,
+            border = BorderStroke(1.dp, borderColor),
+            shape = MaterialTheme.shapes.medium,
+            modifier = baseModifier,
+            content = content,
+        )
     }
 }
 

@@ -27,6 +27,14 @@ object HtmlPrintHelper {
             .replace("\"", "&quot;")
             .replace("'", "&#39;")
 
+    private fun shopMetaHtml(shop: Shop): String {
+        val parts = buildList {
+            if (!shop.shopAddress.isNullOrBlank()) add(escapeHtml(shop.shopAddress))
+            if (!shop.shopPhone.isNullOrBlank()) add(escapeHtml(shop.shopPhone))
+        }
+        return if (parts.isEmpty()) "" else """<div class="meta">${parts.joinToString(" • ")}</div>"""
+    }
+
     private fun baseCss(): String = """
         @font-face {
             font-family: 'HindSiliguriLocal';
@@ -174,6 +182,7 @@ object HtmlPrintHelper {
                 <div class="header">
                     <div>
                         <p class="shop-name">${escapeHtml(shop.shopName)}</p>
+                        ${shopMetaHtml(shop)}
                         <p class="doc-title">${if (bn) "বিক্রয় মেমো / ক্যাশ রসিদ" else "Sales Memo / Receipt"}</p>
                     </div>
                     <div class="meta">
@@ -267,6 +276,7 @@ object HtmlPrintHelper {
                 <div class="header">
                     <div>
                         <p class="shop-name">${escapeHtml(shop.shopName)}</p>
+                        ${shopMetaHtml(shop)}
                         <p class="doc-title">${strings.ledgerTitle}</p>
                     </div>
                     <div class="meta">${escapeHtml(formatDhakaDateTime(null, lang))}</div>
@@ -304,9 +314,11 @@ object HtmlPrintHelper {
         entries: List<LedgerEntry>,
         summary: DailySummaryMetrics,
         lang: AppLang,
+        titleOverride: String? = null,
     ) {
         val strings = AppStrings(lang)
         val bn = lang == AppLang.BN
+        val docTitle = titleOverride ?: strings.folderIncomeExpenseTitle
         val rows = entries.joinToString("\n") { e ->
             val typeLabel = if (e.type == "income") strings.ieFilterIncome else strings.ieFilterExpense
             val sign = if (e.type == "income") "+" else "-"
@@ -327,7 +339,8 @@ object HtmlPrintHelper {
                 <div class="header">
                     <div>
                         <p class="shop-name">${escapeHtml(shop.shopName)}</p>
-                        <p class="doc-title">${strings.folderIncomeExpenseTitle}</p>
+                        ${shopMetaHtml(shop)}
+                        <p class="doc-title">${escapeHtml(docTitle)}</p>
                     </div>
                     <div class="meta">${escapeHtml(formatDhakaDateOnly(null, lang))}</div>
                 </div>
@@ -358,31 +371,84 @@ object HtmlPrintHelper {
         shop: Shop,
         memos: List<SalesMemo>,
         purchases: List<PurchaseEntry>,
-        summary: DailySummaryMetrics,
+        salesTotalPaisa: Long,
+        purchasesTotalPaisa: Long,
+        profitPaisa: Long,
         lang: AppLang,
+        titleOverride: String? = null,
+        periodLabel: String? = null,
+        salesLabel: String? = null,
+        purchasesLabel: String? = null,
+        profitLabel: String? = null,
+        sectionOnly: String? = null, // null = both, "sales" = sales only, "purchases" = purchases only
     ) {
         val strings = AppStrings(lang)
         val bn = lang == AppLang.BN
-        val salesRows = memos.take(60).joinToString("\n") { m ->
+        val docTitle = titleOverride ?: strings.folderSalesPurchasesTitle
+        val metaDate = periodLabel ?: formatDhakaDateOnly(null, lang)
+        val showSales = sectionOnly == null || sectionOnly == "sales"
+        val showPurchases = sectionOnly == null || sectionOnly == "purchases"
+
+        val salesRows = memos.take(120).joinToString("\n") { m ->
             """
             <tr>
                 <td>${escapeHtml(m.memoNumber)}</td>
                 <td>${escapeHtml(m.customerName)}</td>
+                <td>${escapeHtml(formatDhakaDateOnly(m.createdAt, lang))}</td>
                 <td class="num">${escapeHtml(formatTaka(m.totalPaisa, lang, false))}</td>
                 <td class="num">${escapeHtml(formatTaka(m.duePaisa, lang, false))}</td>
             </tr>
             """.trimIndent()
         }
-        val purchaseRows = purchases.take(60).joinToString("\n") { p ->
+        val purchaseRows = purchases.take(120).joinToString("\n") { p ->
             """
             <tr>
                 <td>${escapeHtml(p.productName)}</td>
+                <td>${escapeHtml(formatDhakaDateOnly(p.createdAt, lang))}</td>
                 <td class="num">${escapeHtml(formatQty(p.quantity, lang))} ${escapeHtml(p.unit)}</td>
                 <td class="num">${escapeHtml(formatTaka(p.totalCostPaisa, lang, false))}</td>
                 <td class="num">${escapeHtml(formatTaka(p.duePaisa, lang, false))}</td>
             </tr>
             """.trimIndent()
         }
+
+        val kpiHtml = buildString {
+            if (showSales) {
+                append("""<div class="kpi-card"><div class="kpi-label">${escapeHtml(salesLabel ?: strings.spPeriodSales)}</div><div class="kpi-value">${escapeHtml(formatTaka(salesTotalPaisa, lang, false))}</div></div>""")
+            }
+            if (showPurchases) {
+                append("""<div class="kpi-card"><div class="kpi-label">${escapeHtml(purchasesLabel ?: strings.spPeriodPurchases)}</div><div class="kpi-value">${escapeHtml(formatTaka(purchasesTotalPaisa, lang, false))}</div></div>""")
+            }
+            if (showSales) {
+                append("""<div class="kpi-card"><div class="kpi-label">${escapeHtml(profitLabel ?: strings.spPeriodProfit)}</div><div class="kpi-value">${escapeHtml(formatTaka(profitPaisa, lang, false))}</div></div>""")
+            }
+            if (sectionOnly == "purchases") {
+                val totalDue = purchases.sumOf { it.duePaisa }
+                append("""<div class="kpi-card"><div class="kpi-label">${escapeHtml(strings.spSupplierDue)}</div><div class="kpi-value">${escapeHtml(formatTaka(totalDue, lang, false))}</div></div>""")
+            }
+        }
+
+        val tablesHtml = buildString {
+            if (showSales) {
+                append("""
+                    <h3>${strings.spSalesTab}</h3>
+                    <table>
+                        <thead><tr><th>#</th><th>${if (bn) "কাস্টমার" else "Customer"}</th><th>${if (bn) "তারিখ" else "Date"}</th><th class="num">${if (bn) "মোট" else "Total"}</th><th class="num">${if (bn) "বাকি" else "Due"}</th></tr></thead>
+                        <tbody>${salesRows.ifEmpty { "<tr><td colspan=\"5\" style=\"text-align:center;\">—</td></tr>" }}</tbody>
+                    </table>
+                """.trimIndent())
+            }
+            if (showPurchases) {
+                append("""
+                    <h3>${strings.spPurchasesTab}</h3>
+                    <table>
+                        <thead><tr><th>${if (bn) "পণ্য" else "Product"}</th><th>${if (bn) "তারিখ" else "Date"}</th><th class="num">${if (bn) "পরিমাণ" else "Qty"}</th><th class="num">${if (bn) "মোট ক্রয়" else "Total"}</th><th class="num">${if (bn) "বাকি" else "Due"}</th></tr></thead>
+                        <tbody>${purchaseRows.ifEmpty { "<tr><td colspan=\"5\" style=\"text-align:center;\">—</td></tr>" }}</tbody>
+                    </table>
+                """.trimIndent())
+            }
+        }
+
         val html = """
             <!DOCTYPE html>
             <html><head><meta charset="UTF-8"><style>${baseCss()}</style></head>
@@ -390,25 +456,13 @@ object HtmlPrintHelper {
                 <div class="header">
                     <div>
                         <p class="shop-name">${escapeHtml(shop.shopName)}</p>
-                        <p class="doc-title">${strings.folderSalesPurchasesTitle}</p>
+                        ${shopMetaHtml(shop)}
+                        <p class="doc-title">${escapeHtml(docTitle)}</p>
                     </div>
-                    <div class="meta">${escapeHtml(formatDhakaDateOnly(null, lang))}</div>
+                    <div class="meta">${escapeHtml(metaDate)}</div>
                 </div>
-                <div class="kpi-grid">
-                    <div class="kpi-card"><div class="kpi-label">${strings.spTodaySales}</div><div class="kpi-value">${escapeHtml(formatTaka(summary.todaySalesPaisa, lang, false))}</div></div>
-                    <div class="kpi-card"><div class="kpi-label">${strings.spTodayPurchases}</div><div class="kpi-value">${escapeHtml(formatTaka(summary.todayPurchasePaisa, lang, false))}</div></div>
-                    <div class="kpi-card"><div class="kpi-label">${strings.ieTodayProfit}</div><div class="kpi-value">${escapeHtml(formatTaka(summary.todayProfitPaisa, lang, false))}</div></div>
-                </div>
-                <h3>${strings.spSalesTab}</h3>
-                <table>
-                    <thead><tr><th>#</th><th>${if (bn) "কাস্টমার" else "Customer"}</th><th class="num">${if (bn) "মোট" else "Total"}</th><th class="num">${if (bn) "বাকি" else "Due"}</th></tr></thead>
-                    <tbody>${salesRows.ifEmpty { "<tr><td colspan=\"4\" style=\"text-align:center;\">—</td></tr>" }}</tbody>
-                </table>
-                <h3>${strings.spPurchasesTab}</h3>
-                <table>
-                    <thead><tr><th>${if (bn) "পণ্য" else "Product"}</th><th class="num">${if (bn) "পরিমাণ" else "Qty"}</th><th class="num">${if (bn) "মোট ক্রয়" else "Total"}</th><th class="num">${if (bn) "বাকি" else "Due"}</th></tr></thead>
-                    <tbody>${purchaseRows.ifEmpty { "<tr><td colspan=\"4\" style=\"text-align:center;\">—</td></tr>" }}</tbody>
-                </table>
+                <div class="kpi-grid">$kpiHtml</div>
+                $tablesHtml
                 <div class="footer">${if (bn) "আমার দোকান — ক্রয়-বিক্রয় রিপোর্ট" else "Amar Dokan — Sales & Purchase Report"}</div>
             </body></html>
         """.trimIndent()

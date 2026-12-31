@@ -26,9 +26,16 @@
         "shopName": { "type": "string" },
         "businessCategoryId": { "type": "string" },
         "businessCategoryName": { "type": "string" },
+        "shopPhone": { "type": "string", "description": "Optional shop phone number" },
+        "shopAddress": { "type": "string", "description": "Optional shop address" },
+        "shopPhotoUri": { "type": "string", "description": "Optional private local path to shop logo/photo" },
+        "ownerEmail": { "type": "string", "description": "Owner email for admin visibility" },
+        "ownerName": { "type": "string", "description": "Owner display name for admin visibility" },
         "staffUids": { "type": "array", "description": "Bounded list of salesman UIDs (max 20)" },
         "trialEndsAt": { "type": "string", "format": "date-time", "description": "14-day trial end timestamp" },
-        "subscriptionStatus": { "type": "string", "enum": ["trial", "active", "expired"] },
+        "subscriptionEndsAt": { "type": "string", "format": "date-time", "description": "Paid subscription end timestamp" },
+        "subscriptionStatus": { "type": "string", "enum": ["trial", "active", "expired", "blocked"] },
+        "adminNote": { "type": "string", "description": "Optional admin note or block reason" },
         "language": { "type": "string", "enum": ["bn", "en"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -266,12 +273,81 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "shopId", "productId", "productName", "unit", "quantity", "unitCostPaisa", "totalCostPaisa", "paidPaisa", "duePaisa", "actorUid", "actorName", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Admin-managed bKash payment config and subscription plan prices.",
+      "type": "object",
+      "properties": {
+        "bkashNumber": { "type": "string" },
+        "bkashType": { "type": "string", "enum": ["personal", "merchant", "agent"] },
+        "monthlyPriceTaka": { "type": "integer" },
+        "halfYearlyPriceTaka": { "type": "integer" },
+        "yearlyPriceTaka": { "type": "integer" },
+        "instructions": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bkashNumber", "bkashType", "monthlyPriceTaka", "halfYearlyPriceTaka", "yearlyPriceTaka", "updatedAt"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "User-submitted bKash subscription payment request pending admin verification.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "shopName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "planId": { "type": "string", "enum": ["monthly", "half_yearly", "yearly"] },
+        "planLabel": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "amountPaisa": { "type": "integer" },
+        "bkashSenderNumber": { "type": "string" },
+        "trxId": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "shopName", "planId", "planLabel", "durationDays", "amountPaisa", "bkashSenderNumber", "trxId", "status", "createdAt", "updatedAt"]
+    },
+    "AdminNotice": {
+      "title": "AdminNotice",
+      "description": "Broadcast or shop-targeted notice created by the app admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "priority": { "type": "string", "enum": ["info", "warning", "urgent"] },
+        "targetType": { "type": "string", "enum": ["all", "shop"] },
+        "targetShopId": { "type": "string" },
+        "targetShopName": { "type": "string" },
+        "targetOwnerId": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "priority", "targetType", "active", "createdByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Per-user profile and role record"
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global bKash payment and plan pricing configuration"
+    },
+    "/payment_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "bKash subscription payment requests"
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/AdminNotice" },
+      "description": "Admin broadcast and shop-specific notices"
     },
     "/shops/{shopId}": {
       "schema": { "$ref": "#/entities/Shop" },

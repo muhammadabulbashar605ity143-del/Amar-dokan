@@ -137,18 +137,21 @@ class ShopRepository(
         return try {
             val trialEnd = Timestamp(Date(System.currentTimeMillis() + 14L * 86_400_000L))
             // Commit shop first so subsequent subcollection rules can verify isShopOwner(shopId)
+            val currentUser = auth.currentUser
             val shopPayload = mapOf(
                 "ownerId" to uid,
                 "shopName" to cleanName,
                 "businessCategoryId" to template.key,
                 "businessCategoryName" to template.name(lang).take(120),
+                "ownerEmail" to currentUser?.email?.trim()?.takeIf { it.isNotEmpty() }?.take(200),
+                "ownerName" to currentUser?.displayName?.trim()?.takeIf { it.isNotEmpty() }?.take(120),
                 "staffUids" to emptyList<String>(),
                 "trialEndsAt" to trialEnd,
                 "subscriptionStatus" to "trial",
                 "language" to lang.code,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
-            )
+            ).filterValues { it != null }
             shopRef.set(shopPayload).await()
 
             val catId = "cat_${template.key}"
@@ -204,6 +207,55 @@ class ShopRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "shops/$shopId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateShopProfile(
+        shopId: String,
+        shopName: String,
+        shopPhone: String?,
+        shopAddress: String?,
+        shopPhotoUri: String?,
+    ): Result<Unit> {
+        val cleanName = shopName.trim().take(120)
+        if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Shop name required"))
+        val cleanPhone = shopPhone?.trim()?.takeIf { it.isNotEmpty() }?.take(30)
+        val cleanAddress = shopAddress?.trim()?.takeIf { it.isNotEmpty() }?.take(300)
+        val cleanPhoto = shopPhotoUri?.trim()?.takeIf { it.isNotEmpty() }?.take(500)
+        return try {
+            requireUserId()
+            val payload = hashMapOf<String, Any?>(
+                "shopName" to cleanName,
+                "shopPhone" to cleanPhone,
+                "shopAddress" to cleanAddress,
+                "shopPhotoUri" to cleanPhoto,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            db.collection("shops").document(shopId).update(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "shops/$shopId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncShopOwnerMeta(shopId: String, ownerEmail: String?, ownerName: String?): Result<Unit> {
+        val cleanEmail = ownerEmail?.trim()?.takeIf { it.isNotEmpty() }?.take(200)
+        val cleanName = ownerName?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
+        if (cleanEmail == null && cleanName == null) return Result.success(Unit)
+        return try {
+            requireUserId()
+            val payload = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+            if (cleanEmail != null) payload["ownerEmail"] = cleanEmail
+            if (cleanName != null) payload["ownerName"] = cleanName
+            db.collection("shops").document(shopId).update(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }

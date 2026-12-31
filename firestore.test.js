@@ -193,6 +193,35 @@ test("Shop creation enforces trial status and blocks self-activation", async () 
       updatedAt: pastDate(1000),
     })
   );
+
+  // Owner can update shop profile fields (phone, address, local photo path)
+  await assertSucceeds(
+    ownerDb.collection("shops").doc(SHOP_ID).update({
+      shopName: "রহমান সুপার শপ",
+      shopPhone: "01712345678",
+      shopAddress: "বাজার রোড, ঢাকা",
+      shopPhotoUri: "/data/user/0/app/files/shop_photos/shop_1.jpg",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Owner can clear optional profile fields to null
+  await assertSucceeds(
+    ownerDb.collection("shops").doc(SHOP_ID).update({
+      shopPhone: null,
+      shopAddress: null,
+      shopPhotoUri: null,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Oversized shopPhone rejected
+  await assertFails(
+    ownerDb.collection("shops").doc(SHOP_ID).update({
+      shopPhone: "017".repeat(15),
+      updatedAt: pastDate(500),
+    })
+  );
 });
 
 test("RBAC: Salesman can view products but CANNOT read cost prices or edit products", async () => {
@@ -782,5 +811,177 @@ test("Income/Expense ledger, Memos, Purchases, opening_due, and memo_sale are ow
   await assertSucceeds(memoRef.delete());
   await assertSucceeds(purRef.delete());
 });
+
+test("Subscription bKash config, payment_requests, notices, admin control, and blocked shops enforced", async () => {
+  await seedOwnerShop();
+  const ADMIN_UID = "admin_uid_001";
+  const ADMIN_EMAIL = "muhammadabulbashar605ity143@gmail.com";
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: "owner@example.com", email_verified: true }).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID, { email: "stranger@example.com", email_verified: true }).firestore();
+  const ts = pastDate(5000);
+
+  // Only admin can update app_config/subscription; any signed-in user can read
+  await assertFails(
+    ownerDb.collection("app_config").doc("subscription").set({
+      bkashNumber: "01711111111",
+      bkashType: "personal",
+      monthlyPriceTaka: 199,
+      halfYearlyPriceTaka: 999,
+      yearlyPriceTaka: 1799,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("subscription").set({
+      bkashNumber: "01711111111",
+      bkashType: "personal",
+      monthlyPriceTaka: 199,
+      halfYearlyPriceTaka: 999,
+      yearlyPriceTaka: 1799,
+      instructions: "সেন্ড মানি করুন",
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(ownerDb.collection("app_config").doc("subscription").get());
+
+  // Owner submits a pending payment request; cannot spoof approved or read stranger's
+  const reqRef = ownerDb.collection("payment_requests").doc("pay_1");
+  await assertFails(
+    ownerDb.collection("payment_requests").doc("pay_fake").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      shopName: "রহমান স্টোর",
+      planId: "monthly",
+      planLabel: "মাসিক",
+      durationDays: 30,
+      amountPaisa: 19900,
+      bkashSenderNumber: "01811223344",
+      trxId: "BL123456",
+      status: "approved",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    reqRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      shopName: "রহমান স্টোর",
+      userEmail: "owner@example.com",
+      planId: "monthly",
+      planLabel: "মাসিক",
+      durationDays: 30,
+      amountPaisa: 19900,
+      bkashSenderNumber: "01811223344",
+      trxId: "BL123456",
+      status: "pending",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(strangerDb.collection("payment_requests").doc("pay_1").get());
+  await assertFails(reqRef.update({ status: "approved", updatedAt: pastDate(1000) }));
+
+  // Admin can list all shops and payment requests, and approve the request
+  await assertSucceeds(adminDb.collection("shops").get());
+  await assertSucceeds(adminDb.collection("payment_requests").get());
+  await assertSucceeds(
+    adminDb.collection("payment_requests").doc("pay_1").update({
+      status: "approved",
+      adminNote: "Verified",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Admin can activate shop with subscriptionEndsAt
+  await assertSucceeds(
+    adminDb.collection("shops").doc(SHOP_ID).update({
+      subscriptionStatus: "active",
+      subscriptionEndsAt: futureDays(30),
+      trialEndsAt: futureDays(30),
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Admin creates broadcast and targeted notices
+  await assertFails(
+    ownerDb.collection("notices").doc("n_bad").set({
+      title: "Fake",
+      message: "Nope",
+      priority: "info",
+      targetType: "all",
+      active: true,
+      createdByUid: OWNER_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("notices").doc("n_all").set({
+      title: "আপডেট",
+      message: "নতুন ফিচার চালু হয়েছে!",
+      priority: "info",
+      targetType: "all",
+      active: true,
+      createdByUid: ADMIN_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("notices").doc("n_shop").set({
+      title: "বিশেষ বার্তা",
+      message: "আপনার পেমেন্ট সফল হয়েছে।",
+      priority: "warning",
+      targetType: "shop",
+      targetShopId: SHOP_ID,
+      targetShopName: "রহমান স্টোর",
+      targetOwnerId: OWNER_UID,
+      active: true,
+      createdByUid: ADMIN_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Owner can read broadcast and own targeted notice, stranger cannot read owner's targeted notice
+  await assertSucceeds(ownerDb.collection("notices").doc("n_all").get());
+  await assertSucceeds(ownerDb.collection("notices").doc("n_shop").get());
+  await assertFails(strangerDb.collection("notices").doc("n_shop").get());
+  await assertSucceeds(ownerDb.collection("notices").where("active", "==", true).where("targetType", "==", "all").get());
+  await assertSucceeds(ownerDb.collection("notices").where("active", "==", true).where("targetOwnerId", "==", OWNER_UID).get());
+
+  // Blocked shop cannot create products
+  await assertSucceeds(
+    adminDb.collection("shops").doc(SHOP_ID).update({
+      subscriptionStatus: "blocked",
+      adminNote: "Suspended",
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertFails(
+    ownerDb.collection("shops").doc(SHOP_ID).collection("products").doc("p_blocked").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      name: "Blocked Item",
+      categoryId: "cat_grocery",
+      categoryKey: "grocery",
+      unit: "pcs",
+      sellingPricePaisa: 1000,
+      quantity: 5,
+      lowStockLimit: 2,
+      lowStock: false,
+      outOfStock: false,
+      active: true,
+      staffUids: [],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
 
 

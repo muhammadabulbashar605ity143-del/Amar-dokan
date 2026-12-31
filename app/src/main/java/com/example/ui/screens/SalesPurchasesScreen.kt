@@ -23,8 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -72,10 +76,16 @@ import com.example.data.ProductWithCost
 import com.example.data.PurchaseEntry
 import com.example.data.SalesMemo
 import com.example.data.Shop
+import com.example.data.currentDhakaYearMonth
+import com.example.data.formatDhakaDateOnly
 import com.example.data.formatDhakaDateTime
+import com.example.data.formatDhakaMonthYear
 import com.example.data.formatNumberForLang
 import com.example.data.formatQty
 import com.example.data.formatTaka
+import com.example.data.isSameDhakaDay
+import com.example.data.isSameDhakaMonth
+import com.example.data.monthName
 import com.example.data.paisaToPlainTakaInput
 import com.example.data.parseQty
 import com.example.data.parseTakaToPaisa
@@ -96,6 +106,8 @@ fun SalesPurchasesScreen(
     strings: AppStrings,
     lang: AppLang,
     snackbarHostState: SnackbarHostState,
+    initialMonthlyMode: Boolean = false,
+    focusedTab: Int? = null, // 0 = Sales only, 1 = Purchases only, null = both
     onBack: () -> Unit,
     onOpenMemoFolder: () -> Unit,
     onAddPurchase: (
@@ -113,9 +125,57 @@ fun SalesPurchasesScreen(
 
     val context = LocalContext.current
     val canEdit = isOwnerView && !shop.isExpired()
-    var innerTab by remember { mutableIntStateOf(0) } // 0 = Sales (Memos), 1 = Purchases
+    var innerTab by remember(focusedTab) { mutableIntStateOf(focusedTab ?: 0) } // 0 = Sales (Memos), 1 = Purchases
     var showAddPurchase by remember { mutableStateOf(false) }
     var pendingDeletePurchase by remember { mutableStateOf<PurchaseEntry?>(null) }
+
+    val (initYear, initMonth) = remember { currentDhakaYearMonth() }
+    var isMonthlyMode by remember(initialMonthlyMode) { mutableStateOf(initialMonthlyMode) }
+    var allMonthsSelected by remember { mutableStateOf(false) }
+    var selectedYear by remember { mutableIntStateOf(initYear) }
+    var selectedMonth by remember { mutableIntStateOf(initMonth) }
+    var showMonthPicker by remember { mutableStateOf(false) }
+
+    val periodMemos = remember(memos, isMonthlyMode, allMonthsSelected, selectedYear, selectedMonth) {
+        when {
+            !isMonthlyMode -> memos.filter { isSameDhakaDay(it.createdAt) }
+            allMonthsSelected -> memos
+            else -> memos.filter { isSameDhakaMonth(it.createdAt, selectedYear, selectedMonth) }
+        }
+    }
+
+    val periodPurchases = remember(purchases, isMonthlyMode, allMonthsSelected, selectedYear, selectedMonth) {
+        when {
+            !isMonthlyMode -> purchases.filter { isSameDhakaDay(it.createdAt) }
+            allMonthsSelected -> purchases
+            else -> purchases.filter { isSameDhakaMonth(it.createdAt, selectedYear, selectedMonth) }
+        }
+    }
+
+    val periodSalesPaisa = remember(periodMemos) { periodMemos.sumOf { it.totalPaisa } }
+    val periodCogsPaisa = remember(periodMemos) { periodMemos.sumOf { it.totalCostPaisa } }
+    val periodPurchasePaisa = remember(periodPurchases) { periodPurchases.sumOf { it.totalCostPaisa } }
+    val periodPurchaseDuePaisa = remember(periodPurchases) { periodPurchases.sumOf { it.duePaisa } }
+    val periodProfitPaisa = if (!isMonthlyMode) summary.todayProfitPaisa else (periodSalesPaisa - periodCogsPaisa)
+
+    val activeTitle = when (focusedTab) {
+        0 -> if (isMonthlyMode) strings.folderTotalSalesTitle else strings.spTodaySales
+        1 -> if (isMonthlyMode) strings.folderTotalPurchasesTitle else strings.spTodayPurchases
+        else -> if (isMonthlyMode) strings.folderTotalSalesPurchasesTitle else strings.folderSalesPurchasesTitle
+    }
+    val activePeriodLabel = when {
+        !isMonthlyMode -> formatDhakaDateOnly(null, lang)
+        allMonthsSelected -> strings.spAllMonthsLabel
+        else -> formatDhakaMonthYear(selectedYear, selectedMonth, lang)
+    }
+    val salesKpiLabel = if (isMonthlyMode) strings.spPeriodSales else strings.spTodaySales
+    val purchasesKpiLabel = if (isMonthlyMode) strings.spPeriodPurchases else strings.spTodayPurchases
+    val profitKpiLabel = if (isMonthlyMode) strings.spPeriodProfit else strings.ieTodayProfit
+    val sectionOnlyKey = when (focusedTab) {
+        0 -> "sales"
+        1 -> "purchases"
+        else -> null
+    }
 
     Scaffold(
         topBar = {
@@ -136,7 +196,7 @@ fun SalesPurchasesScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = strings.folderSalesPurchasesTitle,
+                        text = activeTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary,
@@ -144,14 +204,33 @@ fun SalesPurchasesScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = shop.shopName,
+                        text = "${shop.shopName} • $activePeriodLabel",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (isOwnerView) {
                     IconButton(
-                        onClick = { HtmlPrintHelper.printSalesPurchaseReport(context, shop, memos, purchases, summary, lang) },
+                        onClick = {
+                            HtmlPrintHelper.printSalesPurchaseReport(
+                                context = context,
+                                shop = shop,
+                                memos = periodMemos,
+                                purchases = periodPurchases,
+                                salesTotalPaisa = periodSalesPaisa,
+                                purchasesTotalPaisa = periodPurchasePaisa,
+                                profitPaisa = periodProfitPaisa,
+                                lang = lang,
+                                titleOverride = activeTitle,
+                                periodLabel = activePeriodLabel,
+                                salesLabel = salesKpiLabel,
+                                purchasesLabel = purchasesKpiLabel,
+                                profitLabel = profitKpiLabel,
+                                sectionOnly = sectionOnlyKey,
+                            )
+                        },
                         modifier = Modifier.testTag("sp_print_button"),
                     ) {
                         Icon(
@@ -193,95 +272,301 @@ fun SalesPurchasesScreen(
                 .padding(innerPadding)
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            // Summary Cards
+            // Mode Switch / Month Selector
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(strings.spTodaySales, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
-                            Text(
-                                formatTaka(summary.todaySalesPaisa, lang, false),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                    }
+                if (isMonthlyMode) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(strings.spTodayPurchases, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    allMonthsSelected = false
+                                    if (selectedMonth == 0) {
+                                        selectedMonth = 11
+                                        selectedYear -= 1
+                                    } else {
+                                        selectedMonth -= 1
+                                    }
+                                },
+                                modifier = Modifier.testTag("sp_prev_month_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                    contentDescription = strings.spPrevMonthDesc,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { showMonthPicker = true }
+                                    .padding(vertical = 8.dp, horizontal = 8.dp)
+                                    .testTag("sp_month_picker_trigger"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = activePeriodLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = strings.spTapToPickMonth,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    allMonthsSelected = false
+                                    if (selectedMonth == 11) {
+                                        selectedMonth = 0
+                                        selectedYear += 1
+                                    } else {
+                                        selectedMonth += 1
+                                    }
+                                },
+                                modifier = Modifier.testTag("sp_next_month_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = strings.spNextMonthDesc,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { isMonthlyMode = true }
+                            .testTag("sp_switch_to_monthly_btn"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = formatDhakaDateOnly(null, lang),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                             Text(
-                                formatTaka(summary.todayPurchasePaisa, lang, false),
-                                style = MaterialTheme.typography.titleLarge,
+                                text = when (focusedTab) {
+                                    0 -> strings.folderTotalSalesTitle
+                                    1 -> strings.folderTotalPurchasesTitle
+                                    else -> strings.folderTotalSalesPurchasesTitle
+                                },
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(strings.ieTodayProfit, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            formatTaka(summary.todayProfitPaisa, lang, false),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+
+                // Summary Cards (Clean White Theme)
+                when (focusedTab) {
+                    0 -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(salesKpiLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        formatTaka(periodSalesPaisa, lang, false),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(profitKpiLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        formatTaka(periodProfitPaisa, lang, false),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    1 -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(purchasesKpiLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        formatTaka(periodPurchasePaisa, lang, false),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(strings.spSupplierDue, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        formatTaka(periodPurchaseDuePaisa, lang, false),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(salesKpiLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        formatTaka(periodSalesPaisa, lang, false),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(purchasesKpiLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        formatTaka(periodPurchasePaisa, lang, false),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(profitKpiLabel, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    formatTaka(periodProfitPaisa, lang, false),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            TabRow(
-                selectedTabIndex = innerTab,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.primary,
-                indicator = { tabPositions ->
-                    TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabPositions[innerTab]),
-                        color = MaterialTheme.colorScheme.primary,
+            if (focusedTab == null) {
+                TabRow(
+                    selectedTabIndex = innerTab,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    indicator = { tabPositions ->
+                        TabRowDefaults.SecondaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(tabPositions[innerTab]),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                ) {
+                    Tab(
+                        selected = innerTab == 0,
+                        onClick = { innerTab = 0 },
+                        text = {
+                            Text(
+                                "${strings.spSalesTab} (${formatNumberForLang(periodMemos.size, lang)})",
+                                fontWeight = if (innerTab == 0) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        },
                     )
-                },
-            ) {
-                Tab(
-                    selected = innerTab == 0,
-                    onClick = { innerTab = 0 },
-                    text = {
-                        Text(
-                            "${strings.spSalesTab} (${formatNumberForLang(memos.size, lang)})",
-                            fontWeight = if (innerTab == 0) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    },
-                )
-                Tab(
-                    selected = innerTab == 1,
-                    onClick = { innerTab = 1 },
-                    text = {
-                        Text(
-                            "${strings.spPurchasesTab} (${formatNumberForLang(purchases.size, lang)})",
-                            fontWeight = if (innerTab == 1) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    },
-                )
+                    Tab(
+                        selected = innerTab == 1,
+                        onClick = { innerTab = 1 },
+                        text = {
+                            Text(
+                                "${strings.spPurchasesTab} (${formatNumberForLang(periodPurchases.size, lang)})",
+                                fontWeight = if (innerTab == 1) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        },
+                    )
+                }
             }
 
             LazyColumn(
@@ -290,7 +575,7 @@ fun SalesPurchasesScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (innerTab == 0) {
-                    if (memos.isEmpty()) {
+                    if (periodMemos.isEmpty()) {
                         item(key = "sp_empty_sales") {
                             EmptyStatePanel(
                                 icon = Icons.Rounded.ReceiptLong,
@@ -301,7 +586,7 @@ fun SalesPurchasesScreen(
                             )
                         }
                     } else {
-                        items(memos, key = { it.id }) { memo ->
+                        items(periodMemos, key = { it.id }) { memo ->
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surface,
@@ -339,7 +624,7 @@ fun SalesPurchasesScreen(
                         }
                     }
                 } else {
-                    if (purchases.isEmpty()) {
+                    if (periodPurchases.isEmpty()) {
                         item(key = "sp_empty_pur") {
                             EmptyStatePanel(
                                 icon = Icons.Rounded.ShoppingBag,
@@ -348,7 +633,7 @@ fun SalesPurchasesScreen(
                             )
                         }
                     } else {
-                        items(purchases, key = { it.id }) { pur ->
+                        items(periodPurchases, key = { it.id }) { pur ->
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surface,
@@ -409,6 +694,28 @@ fun SalesPurchasesScreen(
         )
     }
 
+    if (showMonthPicker) {
+        MonthPickerDialog(
+            initialYear = selectedYear,
+            selectedYear = selectedYear,
+            selectedMonth = selectedMonth,
+            allMonthsSelected = allMonthsSelected,
+            strings = strings,
+            lang = lang,
+            onDismiss = { showMonthPicker = false },
+            onSelectAll = {
+                allMonthsSelected = true
+                showMonthPicker = false
+            },
+            onSelectMonth = { yr, mo ->
+                selectedYear = yr
+                selectedMonth = mo
+                allMonthsSelected = false
+                showMonthPicker = false
+            },
+        )
+    }
+
     val delPur = pendingDeletePurchase
     if (delPur != null) {
         ConfirmDeleteDialog(
@@ -423,6 +730,125 @@ fun SalesPurchasesScreen(
             onDismiss = { pendingDeletePurchase = null },
         )
     }
+}
+
+@Composable
+private fun MonthPickerDialog(
+    initialYear: Int,
+    selectedYear: Int,
+    selectedMonth: Int,
+    allMonthsSelected: Boolean,
+    strings: AppStrings,
+    lang: AppLang,
+    onDismiss: () -> Unit,
+    onSelectAll: () -> Unit,
+    onSelectMonth: (year: Int, monthZeroBased: Int) -> Unit,
+) {
+    var pickerYear by remember(initialYear) { mutableIntStateOf(initialYear) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(strings.spSelectMonthTitle, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Year stepper
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        IconButton(onClick = { pickerYear -= 1 }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = strings.spPrevYearDesc, tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(
+                            text = formatNumberForLang(pickerYear, lang),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        IconButton(onClick = { pickerYear += 1 }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = strings.spNextYearDesc, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                // 4 rows x 3 cols of months
+                for (rowIdx in 0 until 4) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (colIdx in 0 until 3) {
+                            val mo = rowIdx * 3 + colIdx
+                            val isSelected = !allMonthsSelected && pickerYear == selectedYear && mo == selectedMonth
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onSelectMonth(pickerYear, mo) }
+                                    .testTag("month_option_$mo"),
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = monthName(mo, lang),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // All Months option
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (allMonthsSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (allMonthsSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectAll() }
+                        .testTag("month_option_all"),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = strings.spAllMonthsLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (allMonthsSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

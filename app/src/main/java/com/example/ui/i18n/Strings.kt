@@ -1,6 +1,7 @@
 package com.example.ui.i18n
 
 import com.example.data.AppLang
+import com.example.data.formatNumberForLang
 
 data class AppStrings(
     val lang: AppLang,
@@ -22,7 +23,7 @@ data class AppStrings(
     val authNote get() = if (bn) "আপনার দোকানের তথ্য কেবল আপনার অ্যাকাউন্টেই সুরক্ষিত থাকবে।" else "Your shop data stays isolated and private to your account."
 
     // Tabs
-    val tabProducts get() = if (bn) "পণ্য" else "Products"
+    val tabProducts get() = if (bn) "হোম" else "Home"
     val tabStock get() = if (bn) "স্টক" else "Stock"
     val tabCategories get() = if (bn) "ফোল্ডার" else "Folders"
     val tabSettings get() = if (bn) "সেটিংস" else "Settings"
@@ -174,7 +175,17 @@ data class AppStrings(
     val signOut get() = if (bn) "লগ-আউট" else "Sign Out"
     val showGuide get() = if (bn) "ব্যবহার গাইড দেখুন" else "View Quick Guide"
     val editShopName get() = if (bn) "দোকানের নাম বদলান" else "Rename Shop"
-    val phaseNote get() = if (bn) "ফেজ ১: লগইন • ক্যাটাগরি • পণ্য • স্টক • সুরক্ষা রুলস" else "Phase 1: Login • Categories • Products • Stock • Security Rules"
+    val editShopProfile get() = if (bn) "প্রোফাইল এডিট" else "Edit Profile"
+    val shopProfileTitle get() = if (bn) "দোকান প্রোফাইল" else "Shop Profile"
+    val shopPhoneLabel get() = if (bn) "ফোন নাম্বার" else "Phone Number"
+    val shopAddressLabel get() = if (bn) "দোকানের ঠিকানা" else "Shop Address"
+    val shopPhotoAddLabel get() = if (bn) "দোকানের ছবি যোগ" else "Add Shop Photo"
+    val shopPhoneHint get() = if (bn) "যেমন: 017XXXXXXXX" else "e.g. 017XXXXXXXX"
+    val shopAddressHint get() = if (bn) "যেমন: বাজার রোড, ঢাকা" else "e.g. Bazar Road, Dhaka"
+    val addPhonePrompt get() = if (bn) "ফোন নাম্বার যোগ করুন" else "Add phone number"
+    val addAddressPrompt get() = if (bn) "ঠিকানা যোগ করুন" else "Add shop address"
+    val accountSectionTitle get() = if (bn) "অ্যাকাউন্ট" else "Account"
+    val phaseNote get() = if (bn) "আমার দোকান • নিরাপদ ক্লাউড ও অফলাইন সাপোর্ট" else "Amar Dokan • Secure cloud & offline ready"
 
     // Errors / Validation
     val errNameRequired get() = if (bn) "নাম লিখুন" else "Name is required"
@@ -265,10 +276,16 @@ data class AppStrings(
 
     // Home Quick-Access Folders
     val foldersSectionTitle get() = if (bn) "হিসাব ও ফোল্ডার" else "Folders & Daily Accounts"
+    val folderIncomeTitle get() = if (bn) "আয়" else "Income"
+    val folderExpenseTitle get() = if (bn) "ব্যয়" else "Expense"
     val folderMemoTitle get() = if (bn) "মেমো (রসিদ)" else "Memo (Receipt)"
     val folderIncomeExpenseTitle get() = if (bn) "আয় ও ব্যয়" else "Income & Expense"
-    val folderSalesPurchasesTitle get() = if (bn) "আজকের ক্রয়-বিক্রয়" else "Sales & Purchases"
+    val folderSalesPurchasesTitle get() = if (bn) "আজকের ক্রয়-বিক্রয়" else "Today's Sales & Purchases"
+    val folderTotalSalesPurchasesTitle get() = if (bn) "টোটাল ক্রয়-বিক্রয়" else "Total Sales & Purchases"
+    val folderTotalSalesTitle get() = if (bn) "টোটাল বিক্রয়" else "Total Sales"
+    val folderTotalPurchasesTitle get() = if (bn) "টোটাল ক্রয়" else "Total Purchases"
     val folderMfsShortTitle get() = if (bn) "বিকাশ • নগদ ও বাকি" else "MFS & Due"
+    val totalShort get() = if (bn) "মোট" else "Total"
 
     // Customer Ledger & Previous Due
     val addCustomerBtn get() = if (bn) "+ কাস্টমার যোগ" else "+ Add Customer"
@@ -328,9 +345,19 @@ data class AppStrings(
     val ieExpenseHeads get() = if (bn) listOf("শ্রমিকের বেতন", "দোকান ভাড়া", "বিদ্যুৎ বিল", "পরিবহন", "নাস্তা/আপ্যায়ন", "অন্যান্য ব্যয়") else listOf("Wages", "Shop Rent", "Electricity", "Transport", "Snacks", "Other Expense")
     val ieIncomeHeads get() = if (bn) listOf("কমিশন আয়", "ভাড়া আয়", "পুরাতন মালামাল বিক্রি", "অন্যান্য আয়") else listOf("Commission", "Rental Income", "Scrap Sale", "Other Income")
 
-    // Today's Sales & Purchases Folder
+    // Today's & Monthly Sales & Purchases Folder
     val spTodaySales get() = if (bn) "আজকের বিক্রয়" else "Today's Sales"
     val spTodayPurchases get() = if (bn) "আজকের ক্রয়" else "Today's Purchases"
+    val spPeriodSales get() = if (bn) "মোট বিক্রয়" else "Total Sales"
+    val spPeriodPurchases get() = if (bn) "মোট ক্রয়" else "Total Purchases"
+    val spPeriodProfit get() = if (bn) "আনুমানিক লাভ" else "Est. Profit"
+    val spSelectMonthTitle get() = if (bn) "মাস নির্বাচন করুন" else "Select Month"
+    val spAllMonthsLabel get() = if (bn) "সব মাস (সর্বমোট)" else "All Months"
+    val spTapToPickMonth get() = if (bn) "মাস বদলাতে ট্যাপ করুন" else "Tap to change month"
+    val spPrevMonthDesc get() = if (bn) "আগের মাস" else "Previous Month"
+    val spNextMonthDesc get() = if (bn) "পরের মাস" else "Next Month"
+    val spPrevYearDesc get() = if (bn) "আগের বছর" else "Previous Year"
+    val spNextYearDesc get() = if (bn) "পরের বছর" else "Next Year"
     val spSalesTab get() = if (bn) "বিক্রয় (মেমো)" else "Sales (Memos)"
     val spPurchasesTab get() = if (bn) "ক্রয় এন্ট্রি" else "Purchases"
     val spAddPurchase get() = if (bn) "ক্রয় এন্ট্রি" else "Add Purchase"
@@ -340,4 +367,69 @@ data class AppStrings(
     val spDeletePurchaseConfirm get() = if (bn) "এই ক্রয় এন্ট্রি মুছলে স্টক কমে যাবে।" else "Deleting this purchase reduces product stock."
     val spNoProductsForPurchase get() = if (bn) "ক্রয় এন্ট্রি করার আগে প্রথমে পণ্য যোগ করুন।" else "Add a product first before logging a purchase."
     val spSupplierDue get() = if (bn) "মহাজন বাকি" else "Supplier Due"
+
+    // Low Stock & Admin Notice Board
+    val noticeBoardTitle get() = if (bn) "নোটিশ বোর্ড ও স্টক অ্যালার্ট" else "Notice Board & Stock Alerts"
+    val lowStockAlertHeader get() = if (bn) "কম স্টক ও শেষ হওয়া পণ্য" else "Low & Out-of-Stock Products"
+    val adminNoticeHeader get() = if (bn) "অ্যাডমিন নোটিশ" else "Admin Notices"
+    val noticeDismissBtn get() = if (bn) "ঠিক আছে, বন্ধ করুন" else "Got it, Close"
+    val noticeViewStockBtn get() = if (bn) "স্টক দেখুন" else "View Stock"
+    val noticeTapToView get() = if (bn) "বিস্তারিত দেখতে ট্যাপ করুন" else "Tap to view details"
+    fun lowStockBannerText(count: Int) = if (bn) "${formatNumberForLang(count, AppLang.BN)}টি পণ্যের স্টক কম বা শেষ!" else "$count product(s) low or out of stock!"
+
+    // Subscription & bKash Payment
+    val subscriptionTitle get() = if (bn) "সাবস্ক্রিপশন (বিকাশ পেমেন্ট)" else "Subscription (bKash)"
+    val subscribeNowBtn get() = if (bn) "সাবস্ক্রাইব" else "Subscribe"
+    val subscriptionRowSubtitle get() = if (bn) "প্ল্যান দেখুন ও বিকাশে পেমেন্ট করুন" else "Choose a plan & pay via bKash"
+    val bkashPaymentTitle get() = if (bn) "বিকাশ পেমেন্ট তথ্য" else "bKash Payment Details"
+    val bkashNumberLabel get() = if (bn) "বিকাশ নাম্বার" else "bKash Number"
+    val copyNumberBtn get() = if (bn) "কপি করুন" else "Copy"
+    val copiedToast get() = if (bn) "কপি করা হয়েছে" else "Copied"
+    val selectPlanTitle get() = if (bn) "প্ল্যান নির্বাচন করুন" else "Select a Plan"
+    val bkashSenderLabel get() = if (bn) "যে বিকাশ নাম্বার থেকে পাঠিয়েছেন *" else "Your bKash Sender Number *"
+    val trxIdLabel get() = if (bn) "ট্রানজেকশন আইডি (TrxID) *" else "Transaction ID (TrxID) *"
+    val submitPaymentBtn get() = if (bn) "পেমেন্ট রিকোয়েস্ট পাঠান" else "Submit Payment Request"
+    val paymentSubmittedToast get() = if (bn) "পেমেন্ট রিকোয়েস্ট পাঠানো হয়েছে! যাচাই করে চালু করা হবে।" else "Payment request submitted! It will be verified shortly."
+    val paymentHistoryTitle get() = if (bn) "আমার পেমেন্ট ইতিহাস" else "My Payment History"
+    val noPaymentRequests get() = if (bn) "এখনো কোনো পেমেন্ট রিকোয়েস্ট নেই।" else "No payment requests yet."
+    val statusPending get() = if (bn) "যাচাইাধীন" else "Pending"
+    val statusApproved get() = if (bn) "অনুমোদিত" else "Approved"
+    val statusRejected get() = if (bn) "বাতিল" else "Rejected"
+    val statusTrial get() = if (bn) "ট্রায়াল" else "Trial"
+    val statusActive get() = if (bn) "সক্রিয়" else "Active"
+    val statusExpired get() = if (bn) "মেয়াদোত্তীর্ণ" else "Expired"
+    val statusBlocked get() = if (bn) "ব্লকড" else "Blocked"
+    val errBkashInvalid get() = if (bn) "সঠিক বিকাশ নাম্বার ও TrxID দিন" else "Enter valid bKash number and TrxID"
+    val blockedTitle get() = if (bn) "অ্যাকাউন্ট সাময়িকভাবে বন্ধ" else "Account Suspended"
+    val blockedSubtitle get() = if (bn) "অ্যাডমিন আপনার দোকান অ্যাকাউন্টটি সাময়িকভাবে বন্ধ করেছেন। চালু করতে যোগাযোগ করুন।" else "An admin has temporarily suspended your shop account. Please contact support."
+    fun activeUntilLabel(dateStr: String) = if (bn) "সক্রিয় • মেয়াদ: $dateStr" else "Active • Until: $dateStr"
+
+    // Admin Panel
+    val adminPanelTitle get() = if (bn) "অ্যাডমিন প্যানেল" else "Admin Panel"
+    val adminPanelSubtitle get() = if (bn) "ইউজার কন্ট্রোল, বিকাশ পেমেন্ট ও নোটিশ বোর্ড" else "Control users, bKash payments & notices"
+    val adminTabUsers get() = if (bn) "ইউজার" else "Users"
+    val adminTabPayments get() = if (bn) "পেমেন্ট" else "Payments"
+    val adminTabNotices get() = if (bn) "নোটিশ" else "Notices"
+    val adminSearchUsersHint get() = if (bn) "দোকানের নাম বা ইমেইল খুঁজুন..." else "Search shop name or email..."
+    val adminBlockBtn get() = if (bn) "ব্লক" else "Block"
+    val adminUnblockBtn get() = if (bn) "আনব্লক" else "Unblock"
+    val adminExtend30Btn get() = if (bn) "+৩০ দিন" else "+30d"
+    val adminExtend365Btn get() = if (bn) "+১ বছর" else "+1y"
+    val adminExpireBtn get() = if (bn) "মেয়াদ শেষ" else "Expire"
+    val adminSendNoticeBtn get() = if (bn) "নোটিশ" else "Notice"
+    val adminApproveBtn get() = if (bn) "অনুমোদন" else "Approve"
+    val adminRejectBtn get() = if (bn) "বাতিল" else "Reject"
+    val adminBkashSettingsBtn get() = if (bn) "বিকাশ সেটিংস" else "bKash Config"
+    val adminCreateNoticeBtn get() = if (bn) "নতুন নোটিশ" else "New Notice"
+    val noticeTitleLabel get() = if (bn) "নোটিশের শিরোনাম *" else "Notice Title *"
+    val noticeMessageLabel get() = if (bn) "নোটিশের বিস্তারিত *" else "Notice Message *"
+    val noticeTargetAll get() = if (bn) "সবার জন্য" else "All Users"
+    val noticeTargetShop get() = if (bn) "নির্দিষ্ট দোকান" else "Specific Shop"
+    val noticePriorityInfo get() = if (bn) "সাধারণ" else "Info"
+    val noticePriorityWarning get() = if (bn) "গুরুত্বপূর্ণ" else "Warning"
+    val noticePriorityUrgent get() = if (bn) "জরুরি" else "Urgent"
+    val adminEmptyUsers get() = if (bn) "কোনো দোকান পাওয়া যায়নি।" else "No shops found."
+    val adminEmptyPayments get() = if (bn) "কোনো পেমেন্ট রিকোয়েস্ট নেই।" else "No payment requests."
+    val adminEmptyNotices get() = if (bn) "এখনো কোনো নোটিশ পাঠানো হয়নি।" else "No notices published yet."
+    val adminNoteLabel get() = if (bn) "মন্তব্য / কারণ (ঐচ্ছিক)" else "Note / Reason (optional)"
 }

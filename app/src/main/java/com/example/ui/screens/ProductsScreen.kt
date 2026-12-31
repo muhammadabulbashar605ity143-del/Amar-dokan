@@ -24,9 +24,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.data.AdminNotice
 import com.example.data.AppLang
 import com.example.data.DailySummaryMetrics
 import com.example.data.MfsMetrics
@@ -71,6 +74,7 @@ import com.example.data.formatQty
 import com.example.data.formatTaka
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.EmptyStatePanel
+import com.example.ui.components.HomeNoticeSummaryBanner
 import com.example.ui.components.QuickStartGuideCard
 import com.example.ui.components.SalesmanPreviewBanner
 import com.example.ui.components.StockStatusBadge
@@ -97,6 +101,7 @@ fun ProductsScreen(
     isOwnerView: Boolean,
     isPreviewAsSalesman: Boolean,
     showGuide: Boolean,
+    adminNotices: List<AdminNotice> = emptyList(),
     strings: AppStrings,
     lang: AppLang,
     onSearchChange: (String) -> Unit,
@@ -104,9 +109,15 @@ fun ProductsScreen(
     onStockFilterChange: (StockFilter) -> Unit,
     onDismissGuide: () -> Unit,
     onExitSalesmanPreview: () -> Unit,
+    onOpenSubscription: () -> Unit,
+    onOpenNoticeBoard: () -> Unit,
+    onOpenIncomeFolder: () -> Unit,
+    onOpenExpenseFolder: () -> Unit,
+    onOpenTodayPurchasesFolder: () -> Unit,
+    onOpenTodaySalesFolder: () -> Unit,
+    onOpenTotalPurchasesFolder: () -> Unit,
+    onOpenTotalSalesFolder: () -> Unit,
     onOpenMemoFolder: () -> Unit,
-    onOpenIncomeExpenseFolder: () -> Unit,
-    onOpenSalesPurchasesFolder: () -> Unit,
     onOpenMfsFolder: () -> Unit,
     onAddProduct: () -> Unit,
     onEditProduct: (ProductWithCost) -> Unit,
@@ -132,7 +143,18 @@ fun ProductsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "trial_banner") {
-                TrialStatusBanner(shop = shop, strings = strings)
+                TrialStatusBanner(shop = shop, strings = strings, onClick = onOpenSubscription)
+            }
+
+            if (metrics.lowStockCount + metrics.outOfStockCount > 0 || adminNotices.isNotEmpty()) {
+                item(key = "notice_summary_banner") {
+                    HomeNoticeSummaryBanner(
+                        lowStockCount = metrics.lowStockCount + metrics.outOfStockCount,
+                        adminNotices = adminNotices,
+                        strings = strings,
+                        onClick = onOpenNoticeBoard,
+                    )
+                }
             }
 
             if (isPreviewAsSalesman) {
@@ -157,13 +179,17 @@ fun ProductsScreen(
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("product_search_input"),
                 )
             }
 
-            // 2x2 Quick-Access Folders Grid directly below Search Bar
+            // Quick-Access Folders Grid directly below Search Bar
             item(key = "quick_folders_grid") {
                 HomeQuickFoldersGrid(
                     dailySummary = dailySummary,
@@ -171,9 +197,13 @@ fun ProductsScreen(
                     isOwnerView = isOwnerView,
                     strings = strings,
                     lang = lang,
+                    onOpenIncome = onOpenIncomeFolder,
+                    onOpenExpense = onOpenExpenseFolder,
+                    onOpenTodayPurchases = onOpenTodayPurchasesFolder,
+                    onOpenTodaySales = onOpenTodaySalesFolder,
+                    onOpenTotalPurchases = onOpenTotalPurchasesFolder,
+                    onOpenTotalSales = onOpenTotalSalesFolder,
                     onOpenMemo = onOpenMemoFolder,
-                    onOpenIncomeExpense = onOpenIncomeExpenseFolder,
-                    onOpenSalesPurchases = onOpenSalesPurchasesFolder,
                     onOpenMfs = onOpenMfsFolder,
                 )
             }
@@ -366,9 +396,13 @@ private fun HomeQuickFoldersGrid(
     isOwnerView: Boolean,
     strings: AppStrings,
     lang: AppLang,
+    onOpenIncome: () -> Unit,
+    onOpenExpense: () -> Unit,
+    onOpenTodayPurchases: () -> Unit,
+    onOpenTodaySales: () -> Unit,
+    onOpenTotalPurchases: () -> Unit,
+    onOpenTotalSales: () -> Unit,
     onOpenMemo: () -> Unit,
-    onOpenIncomeExpense: () -> Unit,
-    onOpenSalesPurchases: () -> Unit,
     onOpenMfs: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -378,42 +412,86 @@ private fun HomeQuickFoldersGrid(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        // Row 1: Separate Income and Expense folders
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeFolderCard(
+                icon = Icons.Rounded.ArrowDownward,
+                title = strings.folderIncomeTitle,
+                primaryStat = if (isOwnerView) formatTaka(dailySummary.todayIncomePaisa, lang, false) else "—",
+                subStat = if (isOwnerView) "${strings.totalShort}: ${formatTaka(dailySummary.totalIncomePaisa, lang, false)}" else strings.hiddenForSalesman,
+                valueColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onOpenIncome,
+                modifier = Modifier.weight(1f).testTag("home_folder_income"),
+            )
+            HomeFolderCard(
+                icon = Icons.Rounded.ArrowUpward,
+                title = strings.folderExpenseTitle,
+                primaryStat = if (isOwnerView) formatTaka(dailySummary.todayExpensePaisa, lang, false) else "—",
+                subStat = if (isOwnerView) "${strings.totalShort}: ${formatTaka(dailySummary.totalExpensePaisa, lang, false)}" else strings.hiddenForSalesman,
+                valueColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenExpense,
+                modifier = Modifier.weight(1f).testTag("home_folder_expense"),
+            )
+        }
+        // Row 2: Separate Today's Purchases and Today's Sales folders
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeFolderCard(
+                icon = Icons.Rounded.ShoppingBag,
+                title = strings.spTodayPurchases,
+                primaryStat = if (isOwnerView) formatTaka(dailySummary.todayPurchasePaisa, lang, false) else "—",
+                subStat = if (isOwnerView) "${strings.ieFilterToday}: ${formatNumberForLang(dailySummary.todayPurchaseCount, lang)}" else strings.hiddenForSalesman,
+                valueColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onOpenTodayPurchases,
+                modifier = Modifier.weight(1f).testTag("home_folder_today_purchases"),
+            )
+            HomeFolderCard(
+                icon = Icons.Rounded.ReceiptLong,
+                title = strings.spTodaySales,
+                primaryStat = if (isOwnerView) formatTaka(dailySummary.todaySalesPaisa, lang, false) else "—",
+                subStat = if (isOwnerView) "${strings.ieFilterToday}: ${formatNumberForLang(dailySummary.todayMemoCount, lang)}" else strings.hiddenForSalesman,
+                valueColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenTodaySales,
+                modifier = Modifier.weight(1f).testTag("home_folder_today_sales"),
+            )
+        }
+        // Row 3: Separate Total Purchases and Total Sales folders (Monthly Selector inside)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeFolderCard(
+                icon = Icons.Rounded.CalendarMonth,
+                title = strings.folderTotalPurchasesTitle,
+                primaryStat = if (isOwnerView) formatTaka(dailySummary.totalPurchasePaisa, lang, false) else "—",
+                subStat = strings.spTapToPickMonth,
+                valueColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onOpenTotalPurchases,
+                modifier = Modifier.weight(1f).testTag("home_folder_total_purchases"),
+            )
+            HomeFolderCard(
+                icon = Icons.Rounded.CalendarMonth,
+                title = strings.folderTotalSalesTitle,
+                primaryStat = if (isOwnerView) formatTaka(dailySummary.totalSalesPaisa, lang, false) else "—",
+                subStat = strings.spTapToPickMonth,
+                valueColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenTotalSales,
+                modifier = Modifier.weight(1f).testTag("home_folder_total_sales"),
+            )
+        }
+        // Row 4: Memo (Receipt) and bKash/Nagad & Due
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HomeFolderCard(
                 icon = Icons.Rounded.ReceiptLong,
                 title = strings.folderMemoTitle,
                 primaryStat = if (isOwnerView) formatTaka(dailySummary.todaySalesPaisa, lang, false) else "—",
                 subStat = "${strings.ieFilterToday}: ${formatNumberForLang(dailySummary.todayMemoCount, lang)}",
-                highlight = true,
+                valueColor = MaterialTheme.colorScheme.primary,
                 onClick = onOpenMemo,
                 modifier = Modifier.weight(1f).testTag("home_folder_memo"),
-            )
-            HomeFolderCard(
-                icon = Icons.Rounded.AccountBalance,
-                title = strings.folderIncomeExpenseTitle,
-                primaryStat = if (isOwnerView) "${strings.ieFilterExpense}: ${formatTaka(dailySummary.todayExpensePaisa, lang, false)}" else "—",
-                subStat = if (isOwnerView) "${strings.ieFilterIncome}: ${formatTaka(dailySummary.todayIncomePaisa, lang, false)}" else strings.hiddenForSalesman,
-                highlight = false,
-                onClick = onOpenIncomeExpense,
-                modifier = Modifier.weight(1f).testTag("home_folder_income_expense"),
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HomeFolderCard(
-                icon = Icons.Rounded.ShoppingBag,
-                title = strings.folderSalesPurchasesTitle,
-                primaryStat = if (isOwnerView) "${strings.spTodaySales}: ${formatTaka(dailySummary.todaySalesPaisa, lang, false)}" else "—",
-                subStat = if (isOwnerView) "${strings.spTodayPurchases}: ${formatTaka(dailySummary.todayPurchasePaisa, lang, false)}" else strings.hiddenForSalesman,
-                highlight = false,
-                onClick = onOpenSalesPurchases,
-                modifier = Modifier.weight(1f).testTag("home_folder_sales_purchases"),
             )
             HomeFolderCard(
                 icon = Icons.Rounded.AccountBalanceWallet,
                 title = strings.folderMfsShortTitle,
                 primaryStat = if (isOwnerView) formatTaka(mfsMetrics.totalDuePaisa, lang, false) else "—",
                 subStat = if (isOwnerView) "${strings.mfsKpiDueCustomers}: ${formatNumberForLang(mfsMetrics.dueCustomerCount, lang)}" else strings.hiddenForSalesman,
-                highlight = false,
+                valueColor = MaterialTheme.colorScheme.primary,
                 onClick = onOpenMfs,
                 modifier = Modifier.weight(1f).testTag("home_folder_mfs"),
             )
@@ -427,65 +505,66 @@ private fun HomeFolderCard(
     title: String,
     primaryStat: String,
     subStat: String,
-    highlight: Boolean,
+    valueColor: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-    val fg = if (highlight) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    val accent = if (highlight) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-    val border = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = bg,
-        border = BorderStroke(1.dp, border),
-        shadowElevation = if (highlight) 2.dp else 1.dp,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        shadowElevation = 3.dp,
         modifier = modifier
+            .height(114.dp)
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (highlight) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
-                            else MaterialTheme.colorScheme.primaryContainer
-                        ),
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = fg,
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
             }
             Text(
                 text = primaryStat,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = accent,
+                color = valueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subStat,
                 style = MaterialTheme.typography.labelSmall,
-                color = fg.copy(alpha = 0.8f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -510,9 +589,9 @@ private fun InventoryKpiGrid(
             KpiMiniCard(
                 label = strings.kpiTotalProducts,
                 value = formatNumberForLang(metrics.totalItems, lang),
-                accent = MaterialTheme.colorScheme.onPrimary,
-                container = MaterialTheme.colorScheme.primary,
-                borderColor = MaterialTheme.colorScheme.primary,
+                accent = MaterialTheme.colorScheme.primary,
+                container = MaterialTheme.colorScheme.surface,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
                 onClick = { onFilterClick(StockFilter.ALL) },
                 modifier = Modifier.weight(1f),
             )
@@ -521,7 +600,7 @@ private fun InventoryKpiGrid(
                 value = formatNumberForLang(metrics.lowStockCount, lang),
                 accent = statusColors.lowStock,
                 container = MaterialTheme.colorScheme.surface,
-                borderColor = statusColors.lowStock.copy(alpha = 0.35f),
+                borderColor = statusColors.lowStock.copy(alpha = 0.42f),
                 onClick = { onFilterClick(StockFilter.LOW) },
                 modifier = Modifier.weight(1f),
             )
@@ -529,8 +608,8 @@ private fun InventoryKpiGrid(
                 label = strings.kpiOutOfStock,
                 value = formatNumberForLang(metrics.outOfStockCount, lang),
                 accent = statusColors.outOfStock,
-                container = statusColors.outOfStockContainer.copy(alpha = 0.85f),
-                borderColor = statusColors.outOfStock.copy(alpha = 0.25f),
+                container = MaterialTheme.colorScheme.surface,
+                borderColor = statusColors.outOfStock.copy(alpha = 0.42f),
                 onClick = { onFilterClick(StockFilter.OUT) },
                 modifier = Modifier.weight(1f),
             )
@@ -570,7 +649,8 @@ private fun KpiMiniCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = container,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(1.2.dp, borderColor),
+        shadowElevation = 2.dp,
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
@@ -603,7 +683,8 @@ private fun KpiValueCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)),
+        shadowElevation = 2.dp,
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -645,8 +726,8 @@ private fun ProductMobileCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        shadowElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("product_card_${p.id}"),

@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,14 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Warehouse
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Warehouse
@@ -38,6 +41,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -51,12 +55,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import java.io.File
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,13 +75,17 @@ import com.example.R
 import com.example.auth.signOutGoogle
 import com.example.data.AppLang
 import com.example.data.AppTab
+import com.example.data.PlatformRepository
 import com.example.data.Product
 import com.example.data.ProductWithCost
 import com.example.data.ShopRepository
 import com.example.data.ThemeMode
 import com.example.data.UiState
+import com.example.ui.components.BlockedAccountScreen
 import com.example.ui.components.LanguageToggleButton
+import com.example.ui.components.NoticeBoardDialog
 import com.example.ui.i18n.AppStrings
+import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.IncomeExpenseScreen
@@ -86,7 +98,9 @@ import com.example.ui.screens.SalesPurchasesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StockAdjustDialog
 import com.example.ui.screens.StockScreen
+import com.example.ui.screens.SubscriptionScreen
 import com.example.ui.viewmodel.MainViewModel
+import com.example.ui.viewmodel.PlatformViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -180,6 +194,23 @@ private fun AuthenticatedShopShell(
         }
     )
 
+    val platformViewModel: PlatformViewModel = viewModel(
+        key = "platform_${user.uid}",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                PlatformViewModel(
+                    platformRepository = PlatformRepository(db),
+                    shopRepository = ShopRepository(db),
+                    currentUserId = user.uid,
+                    currentUser = user,
+                )
+            }
+        }
+    )
+
     val profileState by viewModel.userProfileState.collectAsStateWithLifecycle()
     val shopState by viewModel.shopState.collectAsStateWithLifecycle()
     val categoriesState by viewModel.categoriesState.collectAsStateWithLifecycle()
@@ -202,9 +233,23 @@ private fun AuthenticatedShopShell(
     val previewAsSalesman by viewModel.previewAsSalesman.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
 
+    val subscriptionConfig by platformViewModel.subscriptionConfig.collectAsStateWithLifecycle()
+    val myPaymentRequests by platformViewModel.myPaymentRequests.collectAsStateWithLifecycle()
+    val userNotices by platformViewModel.userNotices.collectAsStateWithLifecycle()
+    val allShops by platformViewModel.allShops.collectAsStateWithLifecycle()
+    val allPaymentRequests by platformViewModel.allPaymentRequests.collectAsStateWithLifecycle()
+    val allNotices by platformViewModel.allNotices.collectAsStateWithLifecycle()
+    val noticeBoardDismissed by platformViewModel.noticeBoardDismissed.collectAsStateWithLifecycle()
+    val platformBusy by platformViewModel.isBusy.collectAsStateWithLifecycle()
+
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
         viewModel.toastMessage.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+    LaunchedEffect(platformViewModel) {
+        platformViewModel.toastMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg)
         }
     }
@@ -260,6 +305,20 @@ private fun AuthenticatedShopShell(
         return
     }
 
+    LaunchedEffect(shop.id, shop.ownerEmail, shop.ownerName) {
+        platformViewModel.syncOwnerMetaIfNeeded(shop)
+    }
+
+    if (shop.isBlocked() && !platformViewModel.isAdmin) {
+        BlockedAccountScreen(
+            shopName = shop.shopName,
+            adminNote = shop.adminNote,
+            strings = strings,
+            onSignOut = doSignOut,
+        )
+        return
+    }
+
     val categories = (categoriesState as? UiState.Success)?.data.orEmpty()
     val businesses = (businessesState as? UiState.Success)?.data.orEmpty()
     val members = (membersState as? UiState.Success)?.data.orEmpty()
@@ -275,8 +334,11 @@ private fun AuthenticatedShopShell(
     var quickAdjustTarget by remember { mutableStateOf<Product?>(null) }
     var showMfsFolder by remember { mutableStateOf(false) }
     var showMemoFolder by remember { mutableStateOf(false) }
-    var showIncomeExpenseFolder by remember { mutableStateOf(false) }
-    var showSalesPurchasesFolder by remember { mutableStateOf(false) }
+    var showSubscriptionScreen by remember { mutableStateOf(false) }
+    var showAdminPanel by remember { mutableStateOf(false) }
+    var showNoticeBoardManual by remember { mutableStateOf(false) }
+    var incomeExpenseMode by remember { mutableStateOf<String?>(null) } // null, "income", "expense"
+    var salesPurchasesMode by remember { mutableStateOf<String?>(null) } // null, "today_purchases", "today_sales", "total_purchases", "total_sales"
 
     val mfsCustomers = (mfsCustomersState as? UiState.Success)?.data.orEmpty()
     val mfsEntries = (mfsEntriesState as? UiState.Success)?.data.orEmpty()
@@ -284,6 +346,110 @@ private fun AuthenticatedShopShell(
     val memos = (memosState as? UiState.Success)?.data.orEmpty()
     val purchases = (purchasesState as? UiState.Success)?.data.orEmpty()
     val productsList = (productsWithCostState as? UiState.Success)?.data.orEmpty()
+    val lowStockProducts = remember(productsList) {
+        productsList
+            .map { it.product }
+            .filter { it.lowStock || it.outOfStock }
+            .sortedWith(compareBy<Product>({ if (it.outOfStock) 0 else 1 }, { it.quantity }))
+    }
+
+    if (showSubscriptionScreen) {
+        SubscriptionScreen(
+            shop = shop,
+            config = subscriptionConfig,
+            myRequests = myPaymentRequests,
+            isBusy = platformBusy,
+            strings = strings,
+            lang = lang,
+            snackbarHostState = snackbarHostState,
+            onBack = { showSubscriptionScreen = false },
+            onSubmitPayment = { plan, sender, trxId, note, done ->
+                platformViewModel.submitPaymentRequest(
+                    shop = shop,
+                    plan = plan,
+                    bkashSenderNumber = sender,
+                    trxId = trxId,
+                    note = note,
+                    successMsg = strings.paymentSubmittedToast,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+        )
+        return
+    }
+
+    if (showAdminPanel && platformViewModel.isAdmin) {
+        AdminPanelScreen(
+            allShops = allShops,
+            allPayments = allPaymentRequests,
+            allNotices = allNotices,
+            config = subscriptionConfig,
+            isBusy = platformBusy,
+            strings = strings,
+            lang = lang,
+            snackbarHostState = snackbarHostState,
+            onBack = { showAdminPanel = false },
+            onUpdateShopStatus = { targetShop, status, addDays, note ->
+                platformViewModel.updateShopStatus(
+                    shop = targetShop,
+                    newStatus = status,
+                    addDays = addDays,
+                    adminNote = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                )
+            },
+            onApprovePayment = { req, note ->
+                platformViewModel.approvePaymentRequest(
+                    request = req,
+                    adminNote = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                )
+            },
+            onRejectPayment = { reqId, note ->
+                platformViewModel.rejectPaymentRequest(
+                    requestId = reqId,
+                    adminNote = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                )
+            },
+            onSaveConfig = { num, type, m, h, y, inst, done ->
+                platformViewModel.saveSubscriptionConfig(
+                    bkashNumber = num,
+                    bkashType = type,
+                    monthlyPrice = m,
+                    halfYearlyPrice = h,
+                    yearlyPrice = y,
+                    instructions = inst,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onCreateNotice = { title, message, priority, targetType, targetShop, done ->
+                platformViewModel.createNotice(
+                    title = title,
+                    message = message,
+                    priority = priority,
+                    targetType = targetType,
+                    targetShop = targetShop,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onToggleNoticeActive = { id, active ->
+                platformViewModel.toggleNoticeActive(id, active, strings.errGenericSave)
+            },
+            onDeleteNotice = { id ->
+                platformViewModel.deleteNotice(id, strings.deletedSuccess, strings.errGenericSave)
+            },
+        )
+        return
+    }
 
     if (showMemoFolder) {
         MemoScreen(
@@ -318,7 +484,8 @@ private fun AuthenticatedShopShell(
         return
     }
 
-    if (showIncomeExpenseFolder) {
+    val ieMode = incomeExpenseMode
+    if (ieMode != null) {
         IncomeExpenseScreen(
             shop = shop,
             entries = ledgerEntries,
@@ -328,7 +495,14 @@ private fun AuthenticatedShopShell(
             strings = strings,
             lang = lang,
             snackbarHostState = snackbarHostState,
-            onBack = { showIncomeExpenseFolder = false },
+            initialFilterMode = ieMode,
+            defaultEntryType = if (ieMode == "income") "income" else "expense",
+            customTitle = when (ieMode) {
+                "income" -> strings.folderIncomeTitle
+                "expense" -> strings.folderExpenseTitle
+                else -> strings.folderIncomeExpenseTitle
+            },
+            onBack = { incomeExpenseMode = null },
             onAddEntry = { type, head, amt, note, done ->
                 viewModel.addLedgerEntry(
                     shopId = shop.id,
@@ -348,7 +522,8 @@ private fun AuthenticatedShopShell(
         return
     }
 
-    if (showSalesPurchasesFolder) {
+    val spMode = salesPurchasesMode
+    if (spMode != null) {
         SalesPurchasesScreen(
             shop = shop,
             products = productsList,
@@ -360,9 +535,15 @@ private fun AuthenticatedShopShell(
             strings = strings,
             lang = lang,
             snackbarHostState = snackbarHostState,
-            onBack = { showSalesPurchasesFolder = false },
+            initialMonthlyMode = spMode == "total_purchases" || spMode == "total_sales",
+            focusedTab = when (spMode) {
+                "today_sales", "total_sales" -> 0
+                "today_purchases", "total_purchases" -> 1
+                else -> null
+            },
+            onBack = { salesPurchasesMode = null },
             onOpenMemoFolder = {
-                showSalesPurchasesFolder = false
+                salesPurchasesMode = null
                 showMemoFolder = true
             },
             onAddPurchase = { pwc, qty, unitCost, supplier, paid, note, done ->
@@ -486,9 +667,13 @@ private fun AuthenticatedShopShell(
         return
     }
 
+    val shopLogoFile = remember(shop.shopPhotoUri) {
+        shop.shopPhotoUri?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+    }
+
     val navItems = remember(strings) {
         listOf(
-            NavItem(AppTab.PRODUCTS, strings.tabProducts, Icons.Rounded.Inventory2, Icons.Outlined.Inventory2),
+            NavItem(AppTab.PRODUCTS, strings.tabProducts, Icons.Rounded.Home, Icons.Outlined.Home),
             NavItem(AppTab.STOCK, strings.tabStock, Icons.Rounded.Warehouse, Icons.Outlined.Warehouse),
             NavItem(AppTab.CATEGORIES, strings.tabCategories, Icons.Rounded.Category, Icons.Outlined.Category),
             NavItem(AppTab.SETTINGS, strings.tabSettings, Icons.Rounded.Settings, Icons.Outlined.Settings),
@@ -508,12 +693,30 @@ private fun AuthenticatedShopShell(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(top = 12.dp, bottom = 12.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Storefront,
-                                contentDescription = strings.appName,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(30.dp),
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                if (shopLogoFile != null) {
+                                    AsyncImage(
+                                        model = shopLogoFile,
+                                        contentDescription = shop.shopName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                    )
+                                } else {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Storefront,
+                                            contentDescription = shop.shopName,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.navigationBars),
@@ -557,27 +760,61 @@ private fun AuthenticatedShopShell(
                             actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
                         ),
                         title = {
-                            Column {
-                                Text(
-                                    text = shop.shopName,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                                Text(
-                                    text = when (activeTab) {
-                                        AppTab.PRODUCTS -> strings.tabProducts
-                                        AppTab.STOCK -> strings.tabStock
-                                        AppTab.CATEGORIES -> strings.tabCategories
-                                        AppTab.SETTINGS -> strings.tabSettings
-                                    } + " • " + shop.businessCategoryName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.96f),
+                                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f)),
+                                    modifier = Modifier.size(38.dp),
+                                ) {
+                                    if (shopLogoFile != null) {
+                                        AsyncImage(
+                                            model = shopLogoFile,
+                                            contentDescription = shop.shopName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                        )
+                                    } else {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.onPrimary),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Storefront,
+                                                contentDescription = shop.shopName,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = shop.shopName,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                    Text(
+                                        text = when (activeTab) {
+                                            AppTab.PRODUCTS -> strings.tabProducts
+                                            AppTab.STOCK -> strings.tabStock
+                                            AppTab.CATEGORIES -> strings.tabCategories
+                                            AppTab.SETTINGS -> strings.tabSettings
+                                        } + " • " + shop.businessCategoryName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         },
                         actions = {
@@ -658,6 +895,7 @@ private fun AuthenticatedShopShell(
                             isOwnerView = isOwnerView,
                             isPreviewAsSalesman = previewAsSalesman,
                             showGuide = !guideDismissed,
+                            adminNotices = userNotices,
                             strings = strings,
                             lang = lang,
                             onSearchChange = viewModel::setSearchQuery,
@@ -665,9 +903,15 @@ private fun AuthenticatedShopShell(
                             onStockFilterChange = viewModel::setStockFilter,
                             onDismissGuide = { onSetGuideDismissed(true) },
                             onExitSalesmanPreview = { viewModel.setPreviewAsSalesman(false) },
+                            onOpenSubscription = { showSubscriptionScreen = true },
+                            onOpenNoticeBoard = { showNoticeBoardManual = true },
+                            onOpenIncomeFolder = { incomeExpenseMode = "income" },
+                            onOpenExpenseFolder = { incomeExpenseMode = "expense" },
+                            onOpenTodayPurchasesFolder = { salesPurchasesMode = "today_purchases" },
+                            onOpenTodaySalesFolder = { salesPurchasesMode = "today_sales" },
+                            onOpenTotalPurchasesFolder = { salesPurchasesMode = "total_purchases" },
+                            onOpenTotalSalesFolder = { salesPurchasesMode = "total_sales" },
                             onOpenMemoFolder = { showMemoFolder = true },
-                            onOpenIncomeExpenseFolder = { showIncomeExpenseFolder = true },
-                            onOpenSalesPurchasesFolder = { showSalesPurchasesFolder = true },
                             onOpenMfsFolder = { showMfsFolder = true },
                             onAddProduct = {
                                 editingProduct = null
@@ -737,14 +981,26 @@ private fun AuthenticatedShopShell(
                             lang = lang,
                             themeMode = themeMode,
                             previewAsSalesman = previewAsSalesman,
+                            isBusy = isBusy,
+                            isAdmin = platformViewModel.isAdmin,
+                            pendingPaymentsCount = allPaymentRequests.count { it.status == "pending" },
                             strings = strings,
                             onLanguageChange = { next ->
                                 onLanguageChange(next)
                                 viewModel.syncLanguagePreference(next)
                             },
                             onThemeChange = onThemeChange,
-                            onRenameShop = { newName ->
-                                viewModel.renameShop(shop.id, newName, strings.savedSuccess, strings.errGenericSave)
+                            onUpdateShopProfile = { newName, phone, address, photoUri, onDone ->
+                                viewModel.updateShopProfile(
+                                    shopId = shop.id,
+                                    shopName = newName,
+                                    shopPhone = phone,
+                                    shopAddress = address,
+                                    shopPhotoUri = photoUri,
+                                    successMsg = strings.savedSuccess,
+                                    errorFallback = strings.errGenericSave,
+                                    onDone = onDone,
+                                )
                             },
                             onTogglePreviewAsSalesman = viewModel::setPreviewAsSalesman,
                             onAddSalesman = { username, full, email, notes ->
@@ -760,12 +1016,38 @@ private fun AuthenticatedShopShell(
                                 onSetGuideDismissed(false)
                                 activeTab = AppTab.PRODUCTS
                             },
+                            onOpenSubscription = { showSubscriptionScreen = true },
+                            onOpenAdminPanel = { showAdminPanel = true },
                             onSignOut = doSignOut,
                         )
                     }
                 }
             }
         }
+    }
+
+    val shouldAutoShowNotice =
+        productsWithCostState is UiState.Success &&
+            !noticeBoardDismissed &&
+            (lowStockProducts.isNotEmpty() || userNotices.isNotEmpty())
+
+    if (showNoticeBoardManual || shouldAutoShowNotice) {
+        NoticeBoardDialog(
+            lowStockProducts = lowStockProducts,
+            adminNotices = userNotices,
+            strings = strings,
+            lang = lang,
+            onViewStock = {
+                showNoticeBoardManual = false
+                platformViewModel.markNoticeBoardDismissed()
+                viewModel.setStockFilter(com.example.data.StockFilter.LOW)
+                activeTab = AppTab.PRODUCTS
+            },
+            onDismiss = {
+                showNoticeBoardManual = false
+                platformViewModel.markNoticeBoardDismissed()
+            },
+        )
     }
 
     val adjustProd = quickAdjustTarget
