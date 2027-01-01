@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +36,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
@@ -80,7 +85,10 @@ import com.example.ui.components.SalesmanPreviewBanner
 import com.example.ui.components.StockStatusBadge
 import com.example.ui.components.TrialStatusBanner
 import com.example.ui.components.categoryIcon
+import androidx.compose.ui.graphics.luminance
 import com.example.ui.i18n.AppStrings
+import com.example.ui.theme.HomeCanvasLight
+import com.example.ui.theme.HomeCardBorderLight
 import com.example.ui.theme.LocalDokanStatusColors
 import com.example.ui.viewmodel.InventoryMetrics
 import java.io.File
@@ -119,6 +127,7 @@ fun ProductsScreen(
     onOpenTotalSalesFolder: () -> Unit,
     onOpenMemoFolder: () -> Unit,
     onOpenMfsFolder: () -> Unit,
+    onOpenStockTab: () -> Unit = {},
     onAddProduct: () -> Unit,
     onEditProduct: (ProductWithCost) -> Unit,
     onDeleteProduct: (Product) -> Unit,
@@ -126,10 +135,17 @@ fun ProductsScreen(
 ) {
     val canEdit = isOwnerView && !shop.isExpired()
     var pendingDelete by remember { mutableStateOf<Product?>(null) }
+    var showAllFolders by remember { mutableStateOf(false) }
 
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val canvasColor = if (isDark) MaterialTheme.colorScheme.background else HomeCanvasLight
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvasColor),
+    ) {
         val useDataTable = maxWidth >= 640.dp
 
         LazyColumn(
@@ -137,33 +153,22 @@ fun ProductsScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 8.dp,
+                top = 14.dp,
                 bottom = 96.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            item(key = "trial_banner") {
-                TrialStatusBanner(shop = shop, strings = strings, onClick = onOpenSubscription)
-            }
-
-            if (metrics.lowStockCount + metrics.outOfStockCount > 0 || adminNotices.isNotEmpty()) {
-                item(key = "notice_summary_banner") {
-                    HomeNoticeSummaryBanner(
-                        lowStockCount = metrics.lowStockCount + metrics.outOfStockCount,
-                        adminNotices = adminNotices,
-                        strings = strings,
-                        onClick = onOpenNoticeBoard,
-                    )
-                }
-            }
-
             if (isPreviewAsSalesman) {
                 item(key = "preview_banner") {
                     SalesmanPreviewBanner(strings = strings, onExit = onExitSalesmanPreview)
                 }
             }
 
-            // Search Bar right below Subscription/Trial Banner
+            // 0. Subscription / Trial Banner & Search Bar at the very top above all folders/cards
+            item(key = "trial_banner") {
+                TrialStatusBanner(shop = shop, strings = strings, onClick = onOpenSubscription)
+            }
+
             item(key = "search_bar") {
                 OutlinedTextField(
                     value = searchQuery,
@@ -189,23 +194,119 @@ fun ProductsScreen(
                 )
             }
 
-            // Quick-Access Folders Grid directly below Search Bar
-            item(key = "quick_folders_grid") {
-                HomeQuickFoldersGrid(
+            // 1. Exact Reference 2x2 Summary Metric Cards
+            item(key = "ref_summary_grid") {
+                HomeSummaryMetricsGrid(
                     dailySummary = dailySummary,
                     mfsMetrics = mfsMetrics,
                     isOwnerView = isOwnerView,
                     strings = strings,
                     lang = lang,
-                    onOpenIncome = onOpenIncomeFolder,
-                    onOpenExpense = onOpenExpenseFolder,
-                    onOpenTodayPurchases = onOpenTodayPurchasesFolder,
                     onOpenTodaySales = onOpenTodaySalesFolder,
-                    onOpenTotalPurchases = onOpenTotalPurchasesFolder,
-                    onOpenTotalSales = onOpenTotalSalesFolder,
-                    onOpenMemo = onOpenMemoFolder,
-                    onOpenMfs = onOpenMfsFolder,
+                    onOpenTodayProfit = onOpenIncomeFolder,
+                    onOpenDue = onOpenMfsFolder,
+                    onOpenExpense = onOpenExpenseFolder,
                 )
+            }
+
+            // 2. Exact Reference "দ্রুত কাজ" 3x2 Quick Actions Grid
+            item(key = "ref_quick_actions") {
+                HomeQuickActionsSection(
+                    canEdit = canEdit,
+                    strings = strings,
+                    onToggleMoreFolders = { showAllFolders = !showAllFolders },
+                    onNewSale = onOpenMemoFolder,
+                    onAddProduct = onAddProduct,
+                    onAddExpense = onOpenExpenseFolder,
+                    onOpenDueBook = onOpenMfsFolder,
+                    onOpenStock = onOpenStockTab,
+                    onOpenCustomers = onOpenMfsFolder,
+                )
+            }
+
+            // 3. Exact Reference "অ্যালার্ট" Section
+            item(key = "ref_alerts_section") {
+                HomeAlertsSection(
+                    lowStockCount = metrics.lowStockCount + metrics.outOfStockCount,
+                    dueCustomerCount = mfsMetrics.dueCustomerCount,
+                    adminNotices = adminNotices,
+                    strings = strings,
+                    onViewLowStock = onOpenNoticeBoard,
+                    onViewDueCustomers = onOpenMfsFolder,
+                    onViewAdminNotices = onOpenNoticeBoard,
+                )
+            }
+
+            // 4. Collapsible Full 8-Folder & Monthly Reports Section (keeps all prior folders intact)
+            item(key = "more_folders_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDark) MaterialTheme.colorScheme.outlineVariant else HomeCardBorderLight,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { showAllFolders = !showAllFolders }
+                            .testTag("home_more_folders_row"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = strings.homeMoreFoldersToggle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Icon(
+                                imageVector = if (showAllFolders) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = showAllFolders,
+                        enter = expandVertically(),
+                        exit = shrinkVertically(),
+                    ) {
+                        HomeQuickFoldersGrid(
+                            dailySummary = dailySummary,
+                            mfsMetrics = mfsMetrics,
+                            isOwnerView = isOwnerView,
+                            strings = strings,
+                            lang = lang,
+                            onOpenIncome = onOpenIncomeFolder,
+                            onOpenExpense = onOpenExpenseFolder,
+                            onOpenTodayPurchases = onOpenTodayPurchasesFolder,
+                            onOpenTodaySales = onOpenTodaySalesFolder,
+                            onOpenTotalPurchases = onOpenTotalPurchasesFolder,
+                            onOpenTotalSales = onOpenTotalSalesFolder,
+                            onOpenMemo = onOpenMemoFolder,
+                            onOpenMfs = onOpenMfsFolder,
+                        )
+                    }
+                }
             }
 
             if (showGuide && isOwnerView) {

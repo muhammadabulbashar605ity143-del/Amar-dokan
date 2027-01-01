@@ -1028,6 +1028,7 @@ private fun AuthenticatedShopShell(
                             onOpenTotalSalesFolder = { salesPurchasesMode = "total_sales" },
                             onOpenMemoFolder = { showMemoFolder = true },
                             onOpenMfsFolder = { showMfsFolder = true },
+                            onOpenStockTab = { activeTab = AppTab.STOCK },
                             onAddProduct = {
                                 editingProduct = null
                                 showProductForm = true

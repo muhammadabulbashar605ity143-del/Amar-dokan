@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -26,8 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material3.Button
@@ -96,17 +96,23 @@ fun AuthScreen(
     val deepRed = DokanRedDeep
     val surfaceWhite = MaterialTheme.colorScheme.background
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(surfaceWhite),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight),
+            verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             // Top Full-Bleed Red & White Supermarket Hero (Matches Reference Design)
             Box(
                 modifier = Modifier
@@ -180,24 +186,13 @@ fun AuthScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = strings.authWelcomeSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(Modifier.height(18.dp))
-
-                // Feature Highlights in Reference-Style Clean Outlined Rounded Pills
-                AuthInfoPill(Icons.Rounded.Category, strings.authBullet1)
-                Spacer(Modifier.height(10.dp))
-                AuthInfoPill(Icons.Rounded.Shield, strings.authBullet2)
-                Spacer(Modifier.height(10.dp))
-                AuthInfoPill(Icons.Rounded.HourglassTop, strings.authBullet3)
 
                 Spacer(Modifier.height(22.dp))
+
+                // Kept security highlight pill
+                AuthInfoPill(Icons.Rounded.Shield, strings.authBullet2)
+
+                Spacer(Modifier.height(26.dp))
 
                 if (errorMessage != null) {
                     Surface(
@@ -320,10 +315,9 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
             }
-
-            Spacer(Modifier.weight(1f))
+            }
 
             // Signature Curved Red Footer Wave (Matches Reference Bottom Banner)
             Box(

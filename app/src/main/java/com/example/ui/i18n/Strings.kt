@@ -287,6 +287,34 @@ data class AppStrings(
     val folderMfsShortTitle get() = if (bn) "বিকাশ • নগদ ও বাকি" else "MFS & Due"
     val totalShort get() = if (bn) "মোট" else "Total"
 
+    // Home Reference Dashboard Strings
+    val homeTodaySale get() = if (bn) "আজকের বিক্রি" else "Today's Sale"
+    val homeTodayProfit get() = if (bn) "আজকের লাভ" else "Today's Profit"
+    val homeDueAccount get() = if (bn) "বাকি হিসাব" else "Due Balance"
+    val homeTotalExpense get() = if (bn) "মোট খরচ" else "Total Expense"
+    val homeQuickActionsTitle get() = if (bn) "দ্রুত কাজ" else "Quick Actions"
+    val homeActionNewSale get() = if (bn) "নতুন বিক্রি" else "New Sale"
+    val homeActionAddProduct get() = if (bn) "পণ্য যোগ করুন" else "Add Product"
+    val homeActionExpenseEntry get() = if (bn) "খরচ এন্ট্রি" else "Expense"
+    val homeActionDueBook get() = if (bn) "বাকি খাতা" else "Due Book"
+    val homeActionStock get() = if (bn) "স্টক" else "Stock"
+    val homeActionCustomers get() = if (bn) "কাস্টমার" else "Customers"
+    val homeAlertsTitle get() = if (bn) "অ্যালার্ট" else "Alerts"
+    val homeLowStockAlertTitle get() = if (bn) "কম স্টক অ্যালার্ট" else "Low Stock Alert"
+    fun homeLowStockAlertSub(count: Int) = if (count <= 0) {
+        if (bn) "সব পণ্যের স্টক ঠিক আছে" else "All products are well stocked"
+    } else {
+        if (bn) "${formatNumberForLang(count, AppLang.BN)}টি পণ্য শেষের পথে" else "$count product(s) running low"
+    }
+    val homeDueReminderTitle get() = if (bn) "বাকি আদায়ের রিমাইন্ডার" else "Due Collection Reminder"
+    fun homeDueReminderSub(count: Int) = if (count <= 0) {
+        if (bn) "কোনো বাকি আদায় বাকি নেই" else "No pending due collections"
+    } else {
+        if (bn) "${formatNumberForLang(count, AppLang.BN)}টি বাকি আদায়ের সময় হয়েছে" else "$count customer due(s) to collect"
+    }
+    val homeViewBtn get() = if (bn) "দেখুন" else "View"
+    val homeMoreFoldersToggle get() = if (bn) "সব ফোল্ডার ও মাসিক রিপোর্ট" else "All Folders & Monthly Reports"
+
     // Customer Ledger & Previous Due
     val addCustomerBtn get() = if (bn) "+ কাস্টমার যোগ" else "+ Add Customer"
     val addCustomerDialogTitle get() = if (bn) "নতুন বাকি কাস্টমার যোগ করুন" else "Add Due Customer"
