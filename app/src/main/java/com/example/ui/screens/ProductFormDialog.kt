@@ -30,9 +30,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -69,6 +76,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.AppLang
+import com.example.data.BarcodeLookupResult
+import com.example.data.BarcodeLookupService
 import com.example.data.BusinessCategoryCatalog
 import com.example.data.ProductWithCost
 import com.example.data.ShopCategory
@@ -157,6 +166,67 @@ fun ProductFormScreen(
     }
 
     var errorText by remember { mutableStateOf<String?>(null) }
+    var showBarcodeScanner by remember { mutableStateOf(false) }
+    var isLookingUpBarcode by remember { mutableStateOf(false) }
+    var barcodeStatusText by remember { mutableStateOf<String?>(null) }
+    var barcodeStatusIsSuccess by remember { mutableStateOf(false) }
+    var showAddCustomFieldDialog by remember { mutableStateOf(false) }
+
+    val selectedTemplate = remember(selectedCategory) {
+        selectedCategory?.let { BusinessCategoryCatalog.findByKey(it.baseCategoryKey) }
+    }
+    val mergedSubOptions = remember(selectedCategory, selectedTemplate, lang) {
+        val catSubs = selectedCategory?.subCategories.orEmpty()
+        val tmplSubs = selectedTemplate?.subCategories(lang).orEmpty()
+        (catSubs + tmplSubs).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+    val mergedUnitOptions = remember(selectedCategory, selectedTemplate, lang) {
+        val catUnits = selectedCategory?.defaultUnits.orEmpty()
+        val tmplUnits = selectedTemplate?.units(lang).orEmpty()
+        (catUnits + tmplUnits).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+    val mergedFieldKeys = remember(selectedCategory, selectedTemplate) {
+        val catKeys = selectedCategory?.customFields.orEmpty()
+        val tmplKeys = selectedTemplate?.customFields?.map { it.key }.orEmpty()
+        (catKeys + tmplKeys).distinct()
+    }
+
+    val performBarcodeLookup: (String) -> Unit = { code ->
+        val clean = code.trim()
+        sku = clean
+        if (clean.length >= 4) {
+            isLookingUpBarcode = true
+            barcodeStatusText = strings.barcodeLookingUp
+            barcodeStatusIsSuccess = false
+            scope.launch {
+                when (val result = BarcodeLookupService.lookupBarcode(clean)) {
+                    is BarcodeLookupResult.Found -> {
+                        val info = result.info
+                        if (info.name.isNotBlank()) name = info.name
+                        if (!info.brand.isNullOrBlank()) extraMap["brand"] = info.brand
+                        if (!info.quantityText.isNullOrBlank()) extraMap["packSize"] = info.quantityText
+                        if (!info.genericOrModel.isNullOrBlank()) {
+                            val key = if (selectedCategory?.baseCategoryKey == "pharmacy") "genericName" else "model"
+                            if (extraMap[key].isNullOrBlank()) extraMap[key] = info.genericOrModel
+                        }
+                        val matchedUnit = BarcodeLookupService.matchUnitFromCategory(info.suggestedUnitKey, mergedUnitOptions)
+                        if (matchedUnit != null) unit = matchedUnit
+                        barcodeStatusIsSuccess = true
+                        barcodeStatusText = strings.barcodeFoundMsg(info.source)
+                    }
+                    is BarcodeLookupResult.NotFound -> {
+                        barcodeStatusIsSuccess = false
+                        barcodeStatusText = strings.barcodeNotFoundMsg
+                    }
+                    is BarcodeLookupResult.Error -> {
+                        barcodeStatusIsSuccess = false
+                        barcodeStatusText = strings.barcodeNetworkErrMsg
+                    }
+                }
+                isLookingUpBarcode = false
+            }
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -397,9 +467,8 @@ fun ProductFormScreen(
                 }
             }
 
-            // Tailored Sub-categories Chips
-            val subOptions = selectedCategory?.subCategories.orEmpty()
-            if (subOptions.isNotEmpty()) {
+            // Tailored Sub-categories Chips (merged with latest catalog template for richer options)
+            if (mergedSubOptions.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = strings.subCategoryLabel,
@@ -410,7 +479,7 @@ fun ProductFormScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        subOptions.forEach { sub ->
+                        mergedSubOptions.forEach { sub ->
                             FilterChip(
                                 selected = subCategory == sub,
                                 onClick = { subCategory = if (subCategory == sub) "" else sub },
@@ -421,45 +490,113 @@ fun ProductFormScreen(
                 }
             }
 
-            // SKU / Barcode + Quick Auto-generate
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            // SKU / Barcode + Live Camera Scan & Lookup Auto-fill
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = sku,
-                    onValueChange = { sku = it },
+                    onValueChange = {
+                        sku = it
+                        barcodeStatusText = null
+                    },
                     label = { Text(strings.skuLabel) },
                     leadingIcon = { Icon(Icons.Rounded.QrCode2, contentDescription = null) },
+                    trailingIcon = {
+                        if (isLookingUpBarcode) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else if (sku.trim().length >= 4) {
+                            IconButton(
+                                onClick = { performBarcodeLookup(sku) },
+                                modifier = Modifier.testTag("lookup_barcode_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = strings.lookupBarcodeBtn,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("product_sku_input"),
                 )
-                TextButton(
-                    onClick = {
-                        val code = "AD-${(100000..999999).random()}"
-                        sku = code
-                    },
-                    modifier = Modifier.testTag("generate_sku_button"),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(strings.autoGenerateSku)
+                    Button(
+                        onClick = { showBarcodeScanner = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .height(48.dp)
+                            .testTag("scan_barcode_lookup_button"),
+                    ) {
+                        Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.scanAndLookupBtn, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val code = "AD-${(100000..999999).random()}"
+                            sku = code
+                            barcodeStatusText = null
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("generate_sku_button"),
+                    ) {
+                        Text(strings.autoGenerateSku, maxLines = 1)
+                    }
+                }
+                if (barcodeStatusText != null) {
+                    Surface(
+                        color = if (barcodeStatusIsSuccess) statusColors.wellStockedContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (barcodeStatusIsSuccess) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = if (barcodeStatusIsSuccess) statusColors.wellStocked else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = barcodeStatusText ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (barcodeStatusIsSuccess) statusColors.wellStocked else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
 
-            // Tailored Unit Selection
-            val unitOptions = selectedCategory?.defaultUnits.orEmpty()
+            // Tailored Unit Selection (merged with latest catalog template)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = strings.unitLabel,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (unitOptions.isNotEmpty()) {
+                if (mergedUnitOptions.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        unitOptions.forEach { u ->
+                        mergedUnitOptions.forEach { u ->
                             FilterChip(
                                 selected = unit == u,
                                 onClick = { unit = u },
@@ -566,42 +703,154 @@ fun ProductFormScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // Tailored Category-Specific Extra Fields (e.g., Pharmacy Batch/Expiry, Clothing Size/Color, Mobile IMEI)
-            val fieldKeys = selectedCategory?.customFields.orEmpty()
-            val fieldSpecs = fieldKeys.mapNotNull { BusinessCategoryCatalog.allCustomFields[it] }
-            if (fieldSpecs.isNotEmpty()) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                    modifier = Modifier.fillMaxWidth(),
+            // Tailored Category-Specific Extra Fields + User-Defined Custom Fields
+            val fieldSpecs = mergedFieldKeys.mapNotNull { BusinessCategoryCatalog.allCustomFields[it] }
+            val userAddedKeys = extraMap.keys.filter { key -> fieldSpecs.none { it.key == key } }.sorted()
+            val canAddMoreCustom = extraMap.count { it.value.isNotBlank() } < 12
+
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "${strings.specialFieldsLabel} • ${selectedCategory?.displayName(lang) ?: ""}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        fieldSpecs.forEach { spec ->
-                            OutlinedTextField(
-                                value = extraMap[spec.key] ?: "",
-                                onValueChange = { extraMap[spec.key] = it },
-                                label = { Text(spec.label(lang)) },
-                                placeholder = { Text(spec.placeholder(lang)) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "${strings.categoryOptionsBadge} • ${selectedCategory?.displayName(lang) ?: ""}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
+                        if (canAddMoreCustom) {
+                            TextButton(
+                                onClick = { showAddCustomFieldDialog = true },
+                                modifier = Modifier.testTag("add_custom_attr_button"),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.addCustomFieldBtn, maxLines = 1)
+                            }
+                        }
                     }
+
+                    fieldSpecs.forEach { spec ->
+                        OutlinedTextField(
+                            value = extraMap[spec.key] ?: "",
+                            onValueChange = { extraMap[spec.key] = it },
+                            label = { Text(spec.label(lang)) },
+                            placeholder = { Text(spec.placeholder(lang)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    userAddedKeys.forEach { customKey ->
+                        OutlinedTextField(
+                            value = extraMap[customKey] ?: "",
+                            onValueChange = { extraMap[customKey] = it },
+                            label = { Text(customKey) },
+                            trailingIcon = {
+                                IconButton(onClick = { extraMap.remove(customKey) }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = strings.delete,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    Text(
+                        text = strings.customFieldMaxHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (showBarcodeScanner) {
+        BarcodeScannerDialog(
+            strings = strings,
+            onDismiss = { showBarcodeScanner = false },
+            onBarcodeScanned = { scannedCode ->
+                showBarcodeScanner = false
+                performBarcodeLookup(scannedCode)
+            },
+        )
+    }
+
+    if (showAddCustomFieldDialog) {
+        var newKey by remember { mutableStateOf("") }
+        var newVal by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddCustomFieldDialog = false },
+            title = { Text(strings.customFieldDialogTitle, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newKey,
+                        onValueChange = { newKey = it.take(40) },
+                        label = { Text(strings.customFieldKeyLabel) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = newVal,
+                        onValueChange = { newVal = it.take(120) },
+                        label = { Text(strings.customFieldValueLabel) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val k = newKey.trim().take(40)
+                        val v = newVal.trim().take(120)
+                        if (k.isNotEmpty() && v.isNotEmpty()) {
+                            extraMap[k] = v
+                            showAddCustomFieldDialog = false
+                        }
+                    },
+                ) { Text(strings.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddCustomFieldDialog = false }) { Text(strings.cancel) }
+            },
+        )
     }
 }
 

@@ -253,7 +253,7 @@ service cloud.firestore {
              (!('customerId' in data) || data.customerId == null || (data.customerId is string && data.customerId.size() <= 128)) &&
              data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
              (!('customerPhone' in data) || data.customerPhone == null || (data.customerPhone is string && data.customerPhone.size() <= 30)) &&
-             data['service'] in ['bkash', 'nagad', 'rocket', 'recharge', 'collection', 'memo', 'opening'] &&
+             data['service'] in ['bkash', 'nagad', 'rocket', 'recharge', 'electricity_bill', 'collection', 'memo', 'opening'] &&
              data.entryType in ['cash_in', 'cash_out', 'send_money', 'recharge', 'bill_pay', 'due_payment', 'opening_due', 'memo_sale'] &&
              data.amountPaisa is int && data.amountPaisa >= 0 && data.amountPaisa <= 100000000000 &&
              data.commissionPaisa is int && data.commissionPaisa >= 0 && data.commissionPaisa <= 100000000000 &&
@@ -270,6 +270,33 @@ service cloud.firestore {
     function isValidLedgerEntry(data) {
       return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
              data.shopId is string && data.shopId.size() >= 1 && data.shopId.size() <= 128 &&
+             data.type in ['income', 'expense'] &&
+             data.head is string && data.head.size() >= 1 && data.head.size() <= 100 &&
+             data.amountPaisa is int && data.amountPaisa >= 1 && data.amountPaisa <= 100000000000 &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomFolder(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.shopId is string && data.shopId.size() >= 1 && data.shopId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 200)) &&
+             data.iconKey in ['wallet', 'home', 'car', 'savings', 'medical', 'education', 'business', 'bill'] &&
+             data.totalIncomePaisa is int && data.totalIncomePaisa >= 0 && data.totalIncomePaisa <= 1000000000000 &&
+             data.totalExpensePaisa is int && data.totalExpensePaisa >= 0 && data.totalExpensePaisa <= 1000000000000 &&
+             data.entryCount is int && data.entryCount >= 0 && data.entryCount <= 1000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomFolderEntry(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.shopId is string && data.shopId.size() >= 1 && data.shopId.size() <= 128 &&
+             data.folderId is string && data.folderId.size() >= 1 && data.folderId.size() <= 128 &&
              data.type in ['income', 'expense'] &&
              data.head is string && data.head.size() >= 1 && data.head.size() <= 100 &&
              data.amountPaisa is int && data.amountPaisa >= 1 && data.amountPaisa <= 100000000000 &&
@@ -815,6 +842,78 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'ownerId', 'shopId', 'type', 'head', 'amountPaisa',
+                           'note', 'actorUid', 'actorName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isShopOwner(shopId) &&
+                         isShopWritable(shopId);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && isValidId(shopId) && isValidId(entryId) &&
+                         isShopOwner(shopId) && isShopWritable(shopId);
+      }
+
+      // STRICT OWNER-ONLY: Custom ledger folders (e.g., family expenses, personal savings)
+      match /custom_folders/{folderId} {
+        allow get: if isSignedIn() && isValidId(shopId) && isValidId(folderId) &&
+                      (existing().ownerId == request.auth.uid || isAdmin());
+
+        allow list: if isSignedIn() && isValidId(shopId) &&
+                       resource.data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn() && isValidId(shopId) && isValidId(folderId) &&
+                         isValidCustomFolder(incoming()) &&
+                         incoming().ownerId == request.auth.uid &&
+                         incoming().shopId == shopId &&
+                         incoming().keys().hasAll([
+                           'ownerId', 'shopId', 'name', 'iconKey',
+                           'totalIncomePaisa', 'totalExpensePaisa', 'entryCount',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'ownerId', 'shopId', 'name', 'description', 'iconKey',
+                           'totalIncomePaisa', 'totalExpensePaisa', 'entryCount',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isShopOwner(shopId) &&
+                         isShopWritable(shopId);
+
+        allow update: if isSignedIn() && isValidId(shopId) && isValidId(folderId) &&
+                         isValidCustomFolder(incoming()) &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().shopId == existing().shopId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isShopOwner(shopId) &&
+                         isShopWritable(shopId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'description', 'iconKey',
+                           'totalIncomePaisa', 'totalExpensePaisa', 'entryCount',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(shopId) && isValidId(folderId) &&
+                         isShopOwner(shopId) && isShopWritable(shopId);
+      }
+
+      // STRICT OWNER-ONLY: Entries inside custom ledger folders
+      match /custom_folder_entries/{entryId} {
+        allow get: if isSignedIn() && isValidId(shopId) && isValidId(entryId) &&
+                      (existing().ownerId == request.auth.uid || isAdmin());
+
+        allow list: if isSignedIn() && isValidId(shopId) &&
+                       resource.data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn() && isValidId(shopId) && isValidId(entryId) &&
+                         isValidCustomFolderEntry(incoming()) &&
+                         incoming().ownerId == request.auth.uid &&
+                         incoming().shopId == shopId &&
+                         incoming().actorUid == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'ownerId', 'shopId', 'folderId', 'type', 'head', 'amountPaisa',
+                           'actorUid', 'actorName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'ownerId', 'shopId', 'folderId', 'type', 'head', 'amountPaisa',
                            'note', 'actorUid', 'actorName', 'createdAt', 'updatedAt'
                          ]) &&
                          isShopOwner(shopId) &&

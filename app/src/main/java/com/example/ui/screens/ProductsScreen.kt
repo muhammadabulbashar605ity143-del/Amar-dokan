@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.AdminNotice
 import com.example.data.AppLang
+import com.example.data.CustomFolder
 import com.example.data.DailySummaryMetrics
 import com.example.data.MfsMetrics
 import com.example.data.Product
@@ -128,6 +129,9 @@ fun ProductsScreen(
     onOpenMemoFolder: () -> Unit,
     onOpenMfsFolder: () -> Unit,
     onOpenStockTab: () -> Unit = {},
+    customFolders: List<CustomFolder> = emptyList(),
+    onOpenCustomFolder: (CustomFolder) -> Unit = {},
+    onCreateCustomFolder: () -> Unit = {},
     onAddProduct: () -> Unit,
     onEditProduct: (ProductWithCost) -> Unit,
     onDeleteProduct: (Product) -> Unit,
@@ -305,6 +309,79 @@ fun ProductsScreen(
                             onOpenMemo = onOpenMemoFolder,
                             onOpenMfs = onOpenMfsFolder,
                         )
+                    }
+                }
+            }
+
+            // 4b. Custom Ledger Folders Quick Access (e.g., পারিবারিক খরচ)
+            if (isOwnerView) {
+                item(key = "home_custom_folders") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDark) MaterialTheme.colorScheme.outlineVariant else HomeCardBorderLight,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = strings.customFoldersTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = strings.customFolderOpenHomeHint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (canEdit) {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = onCreateCustomFolder,
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                        label = { Text(strings.createCustomFolderBtn) },
+                                        modifier = Modifier.testTag("home_create_custom_folder_chip"),
+                                    )
+                                }
+                            }
+                            if (customFolders.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    customFolders.forEach { folder ->
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = { onOpenCustomFolder(folder) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = customFolderIcon(folder.iconKey),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            },
+                                            label = { Text(folder.name) },
+                                            modifier = Modifier.testTag("home_cf_chip_${folder.id}"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

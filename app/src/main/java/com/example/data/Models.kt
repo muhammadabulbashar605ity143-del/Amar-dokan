@@ -390,7 +390,7 @@ data class MfsEntry(
     val customerId: String? = null,
     val customerName: String = "",
     val customerPhone: String? = null,
-    val service: String = "bkash", // bkash, nagad, rocket, recharge, collection
+    val service: String = "bkash", // bkash, nagad, rocket, recharge, electricity_bill, collection
     val entryType: String = "cash_in", // cash_in, cash_out, send_money, recharge, bill_pay, due_payment
     val amountPaisa: Long = 0L,
     val commissionPaisa: Long = 0L,
@@ -418,6 +418,43 @@ data class LedgerEntry(
     @DocumentId val id: String = "",
     val ownerId: String = "",
     val shopId: String = "",
+    val type: String = "expense", // income, expense
+    val head: String = "",
+    val amountPaisa: Long = 0L,
+    val note: String? = null,
+    val actorUid: String = "",
+    val actorName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+val CUSTOM_FOLDER_ICONS = listOf(
+    "wallet", "home", "car", "savings", "medical", "education", "business", "bill"
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CustomFolder(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val shopId: String = "",
+    val name: String = "",
+    val description: String? = null,
+    val iconKey: String = "wallet",
+    val totalIncomePaisa: Long = 0L,
+    val totalExpensePaisa: Long = 0L,
+    val entryCount: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CustomFolderEntry(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val shopId: String = "",
+    val folderId: String = "",
     val type: String = "expense", // income, expense
     val head: String = "",
     val amountPaisa: Long = 0L,

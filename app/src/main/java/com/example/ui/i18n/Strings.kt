@@ -200,9 +200,9 @@ data class AppStrings(
     val deletedSuccess get() = if (bn) "মুছে ফেলা হয়েছে" else "Deleted"
     val offlineReadyLabel get() = if (bn) "অফলাইন সাপোর্ট চালু" else "Offline-ready"
 
-    // bKash, Nagad, Rocket, Recharge & Due Customers Folder
-    val mfsFolderTitle get() = if (bn) "বিকাশ • নগদ • রিচার্জ" else "bKash • Nagad • Recharge"
-    val mfsFolderSubtitle get() = if (bn) "লেনদেন, কমিশন ও বাকি কাস্টমারের সম্পূর্ণ হিসাব ফোল্ডার" else "Transactions, commissions & customer due ledger"
+    // bKash, Nagad, Rocket, Recharge, Electricity Bill & Due Customers Folder
+    val mfsFolderTitle get() = if (bn) "বিকাশ • নগদ • রিচার্জ • বিল" else "bKash • Nagad • Recharge • Bill"
+    val mfsFolderSubtitle get() = if (bn) "লেনদেন, বিদ্যুৎ বিল, কমিশন ও বাকি কাস্টমারের হিসাব" else "Transactions, electricity bill, commissions & customer due ledger"
     val mfsOpenFolder get() = if (bn) "ফোল্ডার খুলুন" else "Open Folder"
     val mfsAddEntry get() = if (bn) "নতুন হিসাব" else "New Entry"
     val mfsTransactionsTab get() = if (bn) "লেনদেন" else "Transactions"
@@ -216,7 +216,11 @@ data class AppStrings(
     val mfsServiceNagad get() = if (bn) "নগদ" else "Nagad"
     val mfsServiceRocket get() = if (bn) "রকেট" else "Rocket"
     val mfsServiceRecharge get() = if (bn) "রিচার্জ" else "Recharge"
+    val mfsServiceElectricityBill get() = if (bn) "বিদ্যুৎ বিল" else "Electricity Bill"
     val mfsServiceCollection get() = if (bn) "বাকি জমা" else "Due Paid"
+    val mfsMeterNoLabel get() = if (bn) "মিটার / অ্যাকাউন্ট নম্বর (ঐচ্ছিক)" else "Meter / Account No (Optional)"
+    val mfsBillMonthLabel get() = if (bn) "বিলের মাস (ঐচ্ছিক)" else "Bill Month (Optional)"
+    val mfsElectricityProviders get() = if (bn) listOf("পল্লী বিদ্যুৎ", "ডেসকো", "ডিপিডিসি", "নেসকো", "ওজোপাডিকো", "পিডিবি") else listOf("Palli Bidyut", "DESCO", "DPDC", "NESCO", "WZPDCL", "BPDB")
     val mfsTypeCashIn get() = if (bn) "ক্যাশ ইন" else "Cash In"
     val mfsTypeCashOut get() = if (bn) "ক্যাশ আউট" else "Cash Out"
     val mfsTypeSendMoney get() = if (bn) "সেন্ড মানি" else "Send Money"
@@ -241,7 +245,7 @@ data class AppStrings(
     val mfsEmptyCustomers get() = if (bn) "কোনো বাকি কাস্টমার নেই।" else "No customers with due balance."
     val mfsDeleteEntryConfirm get() = if (bn) "এই হিসাবটি মুছে দিলে কাস্টমারের বাকিও স্বয়ংক্রিয়ভাবে আপডেট হবে।" else "Deleting this entry will automatically reverse its effect on customer due."
     val mfsSearchCustomerHint get() = if (bn) "কাস্টমারের নাম বা নম্বর খুঁজুন" else "Search customer name or phone"
-    val mfsOwnerOnlyNote get() = if (bn) "বিকাশ, নগদ, রিচার্জ ও বাকি হিসাব কেবল মালিক দেখতে পারবেন।" else "bKash, Nagad, Recharge & due accounts are restricted to the owner."
+    val mfsOwnerOnlyNote get() = if (bn) "বিকাশ, নগদ, রিচার্জ, বিদ্যুৎ বিল ও বাকি হিসাব কেবল মালিক দেখতে পারবেন।" else "bKash, Nagad, Recharge, Electricity Bill & due accounts are restricted to the owner."
     val mfsErrPaidExceeds get() = if (bn) "জমার পরিমাণ মোট টাকার চেয়ে বেশি হতে পারবে না" else "Paid amount cannot exceed total amount"
 
     fun mfsServiceLabel(service: String): String = when (service) {
@@ -249,6 +253,7 @@ data class AppStrings(
         "nagad" -> mfsServiceNagad
         "rocket" -> mfsServiceRocket
         "recharge" -> mfsServiceRecharge
+        "electricity_bill" -> mfsServiceElectricityBill
         "collection" -> mfsServiceCollection
         "memo" -> if (bn) "মেমো" else "Memo"
         "opening" -> if (bn) "পূর্বের বাকি" else "Opening Due"
@@ -545,4 +550,52 @@ data class AppStrings(
         "accessory" -> if (bn) "এক্সেসরিজ" else "Accessory"
         else -> if (bn) "অন্যান্য" else "Other"
     }
+
+    // Barcode Scan Lookup & Custom Product Fields
+    val scanAndLookupBtn get() = if (bn) "বারকোড স্ক্যান" else "Scan Barcode"
+    val lookupBarcodeBtn get() = if (bn) "তথ্য খুঁজুন" else "Lookup"
+    val barcodeLookingUp get() = if (bn) "বারকোড থেকে পণ্যের তথ্য খোঁজা হচ্ছে..." else "Fetching product details from barcode..."
+    fun barcodeFoundMsg(source: String) = if (bn) "পণ্যের তথ্য পাওয়া গেছে ($source) — দাম ও স্টক দিয়ে সেভ করুন।" else "Product details filled ($source) — add price & stock to save."
+    val barcodeNotFoundMsg get() = if (bn) "এই বারকোডের তথ্য অনলাইনে পাওয়া যায়নি — বারকোড বসানো হয়েছে, নিজে নাম লিখুন।" else "Product not found online — barcode saved, please enter details manually."
+    val barcodeNetworkErrMsg get() = if (bn) "ইন্টারনেট সংযোগ নেই — বারকোড বসানো হয়েছে, নিজে নাম লিখুন।" else "No internet connection — barcode saved, please enter details manually."
+    val addCustomFieldBtn get() = if (bn) "নতুন তথ্য ঘর" else "Add Field"
+    val customFieldDialogTitle get() = if (bn) "পণ্যের নতুন তথ্য যোগ করুন" else "Add Custom Product Field"
+    val customFieldKeyLabel get() = if (bn) "তথ্যের নাম (যেমন: সেলফ নম্বর)" else "Field Name (e.g., Shelf No)"
+    val customFieldValueLabel get() = if (bn) "মান (যেমন: র‍্যাক ৩)" else "Value (e.g., Rack 3)"
+    val categoryOptionsBadge get() = if (bn) "ক্যাটাগরি অনুযায়ী বিশেষ অপশন" else "Category-Specific Options"
+    val customFieldMaxHint get() = if (bn) "সর্বোচ্চ ১২টি অতিরিক্ত তথ্য ঘর যোগ করা যাবে।" else "Up to 12 extra attribute fields allowed."
+
+    // Custom Ledger Folders (e.g., পারিবারিক খরচ)
+    val customFoldersTitle get() = if (bn) "কাস্টম ফোল্ডারসমূহ" else "Custom Folders"
+    val customFoldersSubtitle get() = if (bn) "পারিবারিক খরচ, বাড়ি ভাড়া, সঞ্চয় ইত্যাদির আলাদা আয়-ব্যয় ফোল্ডার তৈরি করুন (দোকানের লাভ-ক্ষতি থেকে আলাদা থাকবে)।" else "Create separate income & expense folders like Family Expenses or Rent (isolated from shop profit/loss)."
+    val createCustomFolderBtn get() = if (bn) "কাস্টম ফোল্ডার" else "Custom Folder"
+    val createCustomFolderDialogTitle get() = if (bn) "নতুন কাস্টম ফোল্ডার তৈরি করুন" else "Create Custom Folder"
+    val customFolderNameLabel get() = if (bn) "ফোল্ডারের নাম *" else "Folder Name *"
+    val customFolderDescLabel get() = if (bn) "বিবরণ (ঐচ্ছিক)" else "Description (optional)"
+    val customFolderIconLabel get() = if (bn) "আইকন নির্বাচন করুন" else "Choose Icon"
+    val customFolderQuickPresetsLabel get() = if (bn) "দ্রুত নির্বাচন:" else "Quick Presets:"
+    val customFolderEmpty get() = if (bn) "এখনো কোনো কাস্টম ফোল্ডার নেই। যেমন: “পারিবারিক খরচ” বানিয়ে আলাদা আয়-ব্যয় রাখুন।" else "No custom folders yet. Create one like “Family Expenses” to track separate income & expenses."
+    val customFolderAddEntryBtn get() = if (bn) "আয়/ব্যয় যোগ" else "Add Entry"
+    val customFolderTotalIncome get() = if (bn) "মোট আয়" else "Total Income"
+    val customFolderTotalExpense get() = if (bn) "মোট ব্যয়" else "Total Expense"
+    val customFolderBalance get() = if (bn) "ব্যালেন্স" else "Balance"
+    val customFolderDeleteTitle get() = if (bn) "ফোল্ডার মুছে ফেলবেন?" else "Delete folder?"
+    fun customFolderDeleteBody(name: String) = if (bn) "“$name” ফোল্ডারটি মুছে ফেলা হবে।" else "Folder “$name” will be deleted."
+    val customFolderPresetNames: List<String> get() = if (bn) {
+        listOf("পারিবারিক খরচ", "বাড়ি ভাড়া", "গাড়ি খরচ", "শিক্ষা খরচ", "চিকিৎসা খরচ", "ব্যক্তিগত সঞ্চয়")
+    } else {
+        listOf("Family Expenses", "House Rent", "Vehicle Expense", "Education", "Medical", "Personal Savings")
+    }
+    val customFolderIncomeHeads: List<String> get() = if (bn) {
+        listOf("দোকান থেকে উত্তোলন", "বেতন", "ভাড়া আয়", "উপহার/বোনাস", "সঞ্চয় জমা", "অন্যান্য আয়")
+    } else {
+        listOf("Shop Withdrawal", "Salary", "Rent Income", "Bonus / Gift", "Savings Deposit", "Other Income")
+    }
+    val customFolderExpenseHeads: List<String> get() = if (bn) {
+        listOf("বাজার খরচ", "বাড়ি ভাড়া", "বিদ্যুৎ/গ্যাস বিল", "শিক্ষা/টিউশন", "চিকিৎসা ও ওষুধ", "যাতায়াত", "পরিবারের খরচ", "অন্যান্য ব্যয়")
+    } else {
+        listOf("Groceries", "House Rent", "Utility Bills", "Education", "Medical", "Transport", "Family Need", "Other Expense")
+    }
+    fun customFolderEntriesCount(count: Int) = if (bn) "${formatNumberForLang(count, AppLang.BN)}টি এন্ট্রি" else "$count entries"
+    val customFolderOpenHomeHint get() = if (bn) "পারিবারিক খরচ বা যেকোনো আলাদা হিসাব" else "Family expenses or separate personal ledger"
 }

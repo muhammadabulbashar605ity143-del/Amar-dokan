@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AppLang
 import com.example.data.BusinessCategoryTemplate
 import com.example.data.BusinessUnit
+import com.example.data.CustomFolder
+import com.example.data.CustomFolderEntry
 import com.example.data.DailySummaryMetrics
 import com.example.data.LedgerEntry
 import com.example.data.MemoItem
@@ -272,6 +274,24 @@ class MainViewModel(
             else repository.observeLedgerEntries(shopId, currentUserId)
                 .map<List<LedgerEntry>, UiState<List<LedgerEntry>>> { UiState.Success(it) }
                 .unwrapFirestoreErrors("ledger_entries")
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val customFoldersState: StateFlow<UiState<List<CustomFolder>>> = activeShopIdFlow
+        .flatMapLatest { shopId ->
+            if (shopId == null) flowOf(UiState.Success(emptyList()))
+            else repository.observeCustomFolders(shopId, currentUserId)
+                .map<List<CustomFolder>, UiState<List<CustomFolder>>> { UiState.Success(it) }
+                .unwrapFirestoreErrors("custom_folders")
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val customFolderEntriesState: StateFlow<UiState<List<CustomFolderEntry>>> = activeShopIdFlow
+        .flatMapLatest { shopId ->
+            if (shopId == null) flowOf(UiState.Success(emptyList()))
+            else repository.observeCustomFolderEntries(shopId, currentUserId)
+                .map<List<CustomFolderEntry>, UiState<List<CustomFolderEntry>>> { UiState.Success(it) }
+                .unwrapFirestoreErrors("custom_folder_entries")
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
@@ -752,6 +772,89 @@ class MainViewModel(
     fun deleteLedgerEntry(shopId: String, entryId: String, successMsg: String, errorFallback: String) {
         viewModelScope.launch {
             val res = repository.deleteLedgerEntry(shopId, entryId)
+            res.onSuccess { _toastMessage.tryEmit(successMsg) }
+                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: errorFallback) }
+        }
+    }
+
+    fun createCustomFolder(
+        shopId: String,
+        name: String,
+        description: String?,
+        iconKey: String,
+        successMsg: String,
+        errorFallback: String,
+        onDone: (String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.createCustomFolder(shopId, name, description, iconKey)
+            _isBusy.value = false
+            res.onSuccess { folderId ->
+                _toastMessage.tryEmit(successMsg)
+                onDone(folderId)
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun deleteCustomFolder(
+        shopId: String,
+        folder: CustomFolder,
+        successMsg: String,
+        errorFallback: String,
+        onDone: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val allEntries = (customFolderEntriesState.value as? UiState.Success)?.data.orEmpty()
+            val linked = allEntries.filter { it.folderId == folder.id }
+            val res = repository.deleteCustomFolder(shopId, folder.id, linked)
+            _isBusy.value = false
+            res.onSuccess {
+                _toastMessage.tryEmit(successMsg)
+                onDone()
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun addCustomFolderEntry(
+        shopId: String,
+        folder: CustomFolder,
+        type: String,
+        head: String,
+        amountPaisa: Long,
+        note: String?,
+        successMsg: String,
+        errorFallback: String,
+        onDone: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val actorName = currentUser.displayName ?: currentUser.email ?: "Owner"
+            val res = repository.addCustomFolderEntryAtomic(shopId, folder, type, head, amountPaisa, note, actorName)
+            _isBusy.value = false
+            res.onSuccess {
+                _toastMessage.tryEmit(successMsg)
+                onDone()
+            }.onFailure {
+                _toastMessage.tryEmit(it.localizedMessage ?: errorFallback)
+            }
+        }
+    }
+
+    fun deleteCustomFolderEntry(
+        shopId: String,
+        folder: CustomFolder,
+        entry: CustomFolderEntry,
+        successMsg: String,
+        errorFallback: String,
+    ) {
+        viewModelScope.launch {
+            val res = repository.deleteCustomFolderEntryAtomic(shopId, folder, entry)
             res.onSuccess { _toastMessage.tryEmit(successMsg) }
                 .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: errorFallback) }
         }

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AppLang
 import com.example.data.BusinessCategoryCatalog
 import com.example.data.BusinessUnit
+import com.example.data.CustomFolder
 import com.example.data.MfsMetrics
 import com.example.data.Shop
 import com.example.data.ShopCategory
@@ -74,11 +75,14 @@ fun CategoriesScreen(
     shop: Shop,
     categories: List<ShopCategory>,
     businesses: List<BusinessUnit>,
+    customFolders: List<CustomFolder> = emptyList(),
     mfsMetrics: MfsMetrics,
     isOwnerView: Boolean,
     strings: AppStrings,
     lang: AppLang,
     onOpenMfsFolder: () -> Unit,
+    onOpenCustomFolder: (CustomFolder) -> Unit = {},
+    onCreateCustomFolderClick: () -> Unit = {},
     onAddCustomCategory: (nameBn: String, nameEn: String, units: List<String>, subs: List<String>) -> Unit,
     onDeleteCategory: (ShopCategory) -> Unit,
     onAddBusiness: (name: String, categoryKey: String) -> Unit,
@@ -262,6 +266,71 @@ fun CategoriesScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+        }
+
+        // Custom Ledger Folders (e.g., পারিবারিক খরচ — isolated from shop profit/loss)
+        if (isOwnerView) {
+            item(key = "custom_folders_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${strings.customFoldersTitle} (${formatNumberForLang(customFolders.size, lang)})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = strings.customFolderOpenHomeHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (canEdit) {
+                        Button(
+                            onClick = onCreateCustomFolderClick,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("create_custom_folder_btn"),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.createCustomFolderBtn, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            if (customFolders.isEmpty()) {
+                item(key = "custom_folders_empty") {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(enabled = canEdit, onClick = onCreateCustomFolderClick),
+                    ) {
+                        Text(
+                            text = strings.customFolderEmpty,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                }
+            } else {
+                items(customFolders, key = { "cf_${it.id}" }) { folder ->
+                    CustomFolderCard(
+                        folder = folder,
+                        strings = strings,
+                        lang = lang,
+                        onClick = { onOpenCustomFolder(folder) },
+                    )
                 }
             }
         }

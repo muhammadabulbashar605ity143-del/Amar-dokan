@@ -98,6 +98,8 @@ import com.example.ui.screens.BuyerHomeScreen
 import com.example.ui.screens.BuyerOrdersTabScreen
 import com.example.ui.screens.BuyerShopsScreen
 import com.example.ui.screens.CategoriesScreen
+import com.example.ui.screens.CreateCustomFolderDialog
+import com.example.ui.screens.CustomFolderScreen
 import com.example.ui.screens.IncomeExpenseScreen
 import com.example.ui.screens.MarketplaceHostScreen
 import com.example.ui.screens.MemoScreen
@@ -253,6 +255,8 @@ private fun AuthenticatedShopShell(
     val mfsEntriesState by viewModel.mfsEntriesState.collectAsStateWithLifecycle()
     val mfsMetrics by viewModel.mfsMetrics.collectAsStateWithLifecycle()
     val ledgerEntriesState by viewModel.ledgerEntriesState.collectAsStateWithLifecycle()
+    val customFoldersState by viewModel.customFoldersState.collectAsStateWithLifecycle()
+    val customFolderEntriesState by viewModel.customFolderEntriesState.collectAsStateWithLifecycle()
     val memosState by viewModel.memosState.collectAsStateWithLifecycle()
     val purchasesState by viewModel.purchasesState.collectAsStateWithLifecycle()
     val dailySummary by viewModel.dailySummaryMetrics.collectAsStateWithLifecycle()
@@ -389,10 +393,14 @@ private fun AuthenticatedShopShell(
     var showNoticeBoardManual by remember { mutableStateOf(false) }
     var incomeExpenseMode by remember { mutableStateOf<String?>(null) } // null, "income", "expense"
     var salesPurchasesMode by remember { mutableStateOf<String?>(null) } // null, "today_purchases", "today_sales", "total_purchases", "total_sales"
+    var activeCustomFolderId by remember { mutableStateOf<String?>(null) }
+    var showCreateCustomFolderDialog by remember { mutableStateOf(false) }
 
     val mfsCustomers = (mfsCustomersState as? UiState.Success)?.data.orEmpty()
     val mfsEntries = (mfsEntriesState as? UiState.Success)?.data.orEmpty()
     val ledgerEntries = (ledgerEntriesState as? UiState.Success)?.data.orEmpty()
+    val customFolders = (customFoldersState as? UiState.Success)?.data.orEmpty()
+    val customFolderEntries = (customFolderEntriesState as? UiState.Success)?.data.orEmpty()
     val memos = (memosState as? UiState.Success)?.data.orEmpty()
     val purchases = (purchasesState as? UiState.Success)?.data.orEmpty()
     val productsList = (productsWithCostState as? UiState.Success)?.data.orEmpty()
@@ -567,6 +575,56 @@ private fun AuthenticatedShopShell(
             },
             onDeleteEntry = { e ->
                 viewModel.deleteLedgerEntry(shop.id, e.id, strings.deletedSuccess, strings.errGenericSave)
+            },
+        )
+        return
+    }
+
+    val openCustomFolder = activeCustomFolderId?.let { id -> customFolders.firstOrNull { it.id == id } }
+    if (openCustomFolder != null && !isBuyerMode) {
+        val folderEntries = remember(customFolderEntries, openCustomFolder.id) {
+            customFolderEntries.filter { it.folderId == openCustomFolder.id }
+        }
+        CustomFolderScreen(
+            shop = shop,
+            folder = openCustomFolder,
+            entries = folderEntries,
+            isOwnerView = isOwnerView,
+            isBusy = isBusy,
+            strings = strings,
+            lang = lang,
+            snackbarHostState = snackbarHostState,
+            onBack = { activeCustomFolderId = null },
+            onDeleteFolder = {
+                viewModel.deleteCustomFolder(
+                    shopId = shop.id,
+                    folder = openCustomFolder,
+                    successMsg = strings.deletedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = { activeCustomFolderId = null },
+                )
+            },
+            onAddEntry = { type, head, amt, note, done ->
+                viewModel.addCustomFolderEntry(
+                    shopId = shop.id,
+                    folder = openCustomFolder,
+                    type = type,
+                    head = head,
+                    amountPaisa = amt,
+                    note = note,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = done,
+                )
+            },
+            onDeleteEntry = { e ->
+                viewModel.deleteCustomFolderEntry(
+                    shopId = shop.id,
+                    folder = openCustomFolder,
+                    entry = e,
+                    successMsg = strings.deletedSuccess,
+                    errorFallback = strings.errGenericSave,
+                )
             },
         )
         return
@@ -1029,6 +1087,9 @@ private fun AuthenticatedShopShell(
                             onOpenMemoFolder = { showMemoFolder = true },
                             onOpenMfsFolder = { showMfsFolder = true },
                             onOpenStockTab = { activeTab = AppTab.STOCK },
+                            customFolders = customFolders,
+                            onOpenCustomFolder = { f -> activeCustomFolderId = f.id },
+                            onCreateCustomFolder = { showCreateCustomFolderDialog = true },
                             onAddProduct = {
                                 editingProduct = null
                                 showProductForm = true
@@ -1120,11 +1181,14 @@ private fun AuthenticatedShopShell(
                             shop = shop,
                             categories = categories,
                             businesses = businesses,
+                            customFolders = customFolders,
                             mfsMetrics = mfsMetrics,
                             isOwnerView = isOwnerView,
                             strings = strings,
                             lang = lang,
                             onOpenMfsFolder = { showMfsFolder = true },
+                            onOpenCustomFolder = { f -> activeCustomFolderId = f.id },
+                            onCreateCustomFolderClick = { showCreateCustomFolderDialog = true },
                             onAddCustomCategory = { bn, en, units, subs ->
                                 viewModel.addCustomCategory(shop.id, bn, en, units, subs, strings.savedSuccess, strings.errGenericSave) {}
                             },
@@ -1340,6 +1404,27 @@ private fun AuthenticatedShopShell(
                     successMsg = strings.savedSuccess,
                     errorFallback = strings.errGenericSave,
                     onDone = { quickAdjustTarget = null },
+                )
+            },
+        )
+    }
+
+    if (showCreateCustomFolderDialog && !isBuyerMode) {
+        CreateCustomFolderDialog(
+            strings = strings,
+            onDismiss = { showCreateCustomFolderDialog = false },
+            onCreate = { name, desc, iconKey ->
+                viewModel.createCustomFolder(
+                    shopId = shop.id,
+                    name = name,
+                    description = desc,
+                    iconKey = iconKey,
+                    successMsg = strings.savedSuccess,
+                    errorFallback = strings.errGenericSave,
+                    onDone = { folderId ->
+                        showCreateCustomFolderDialog = false
+                        activeCustomFolderId = folderId
+                    },
                 )
             },
         )

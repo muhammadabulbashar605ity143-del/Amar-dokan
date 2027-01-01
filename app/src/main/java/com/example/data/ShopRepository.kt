@@ -1186,6 +1186,182 @@ class ShopRepository(
         }
     }
 
+    // --- Custom Ledger Folders (e.g., পারিবারিক খরচ — isolated from shop profit/loss) ---
+    fun observeCustomFolders(shopId: String, ownerId: String): Flow<List<CustomFolder>> = flow {
+        val path = "shops/$shopId/custom_folders"
+        emitAll(
+            db.collection("shops").document(shopId).collection("custom_folders")
+                .whereEqualTo("ownerId", ownerId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CustomFolder::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logFirestoreErrors(ownerId, path, OperationType.LIST)
+        )
+    }
+
+    fun observeCustomFolderEntries(shopId: String, ownerId: String): Flow<List<CustomFolderEntry>> = flow {
+        val path = "shops/$shopId/custom_folder_entries"
+        emitAll(
+            db.collection("shops").document(shopId).collection("custom_folder_entries")
+                .whereEqualTo("ownerId", ownerId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CustomFolderEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        .take(500)
+                }
+                .logFirestoreErrors(ownerId, path, OperationType.LIST)
+        )
+    }
+
+    suspend fun createCustomFolder(
+        shopId: String,
+        name: String,
+        description: String?,
+        iconKey: String,
+    ): Result<String> {
+        val cleanName = name.trim().take(100)
+        if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Folder name required"))
+        val safeIcon = if (iconKey in CUSTOM_FOLDER_ICONS) iconKey else "wallet"
+        val ref = db.collection("shops").document(shopId).collection("custom_folders").document()
+        return try {
+            val uid = requireUserId()
+            val payload = mapOf(
+                "ownerId" to uid,
+                "shopId" to shopId,
+                "name" to cleanName,
+                "description" to description?.trim()?.takeIf { it.isNotEmpty() }?.take(200),
+                "iconKey" to safeIcon,
+                "totalIncomePaisa" to 0L,
+                "totalExpensePaisa" to 0L,
+                "entryCount" to 0,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+            ref.set(payload).await()
+            Result.success(ref.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCustomFolder(
+        shopId: String,
+        folderId: String,
+        folderEntries: List<CustomFolderEntry>,
+    ): Result<Unit> {
+        val shopRef = db.collection("shops").document(shopId)
+        val folderRef = shopRef.collection("custom_folders").document(folderId)
+        return try {
+            requireUserId()
+            val batch = db.batch()
+            folderEntries.take(400).forEach { entry ->
+                batch.delete(shopRef.collection("custom_folder_entries").document(entry.id))
+            }
+            batch.delete(folderRef)
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, folderRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addCustomFolderEntryAtomic(
+        shopId: String,
+        folder: CustomFolder,
+        type: String,
+        head: String,
+        amountPaisa: Long,
+        note: String?,
+        actorName: String,
+    ): Result<Unit> {
+        val cleanHead = head.trim().take(100)
+        if (cleanHead.isEmpty() || amountPaisa <= 0L) {
+            return Result.failure(IllegalArgumentException("Valid head and positive amount required"))
+        }
+        val cleanType = if (type == "income") "income" else "expense"
+        val shopRef = db.collection("shops").document(shopId)
+        val folderRef = shopRef.collection("custom_folders").document(folder.id)
+        val entryRef = shopRef.collection("custom_folder_entries").document()
+        return try {
+            val uid = requireUserId()
+            val batch = db.batch()
+            val entryPayload = mapOf(
+                "ownerId" to uid,
+                "shopId" to shopId,
+                "folderId" to folder.id,
+                "type" to cleanType,
+                "head" to cleanHead,
+                "amountPaisa" to amountPaisa,
+                "note" to note?.trim()?.takeIf { it.isNotEmpty() }?.take(300),
+                "actorUid" to uid,
+                "actorName" to actorName.take(120).ifEmpty { "Owner" },
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ).filterValues { it != null }
+            batch.set(entryRef, entryPayload)
+            val newIncome = if (cleanType == "income") folder.totalIncomePaisa + amountPaisa else folder.totalIncomePaisa
+            val newExpense = if (cleanType == "expense") folder.totalExpensePaisa + amountPaisa else folder.totalExpensePaisa
+            batch.update(
+                folderRef,
+                mapOf(
+                    "totalIncomePaisa" to newIncome.coerceAtLeast(0L),
+                    "totalExpensePaisa" to newExpense.coerceAtLeast(0L),
+                    "entryCount" to (folder.entryCount + 1).coerceAtLeast(0),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, entryRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCustomFolderEntryAtomic(
+        shopId: String,
+        folder: CustomFolder,
+        entry: CustomFolderEntry,
+    ): Result<Unit> {
+        val shopRef = db.collection("shops").document(shopId)
+        val folderRef = shopRef.collection("custom_folders").document(folder.id)
+        val entryRef = shopRef.collection("custom_folder_entries").document(entry.id)
+        return try {
+            requireUserId()
+            val batch = db.batch()
+            batch.delete(entryRef)
+            val newIncome = if (entry.type == "income") (folder.totalIncomePaisa - entry.amountPaisa).coerceAtLeast(0L) else folder.totalIncomePaisa
+            val newExpense = if (entry.type == "expense") (folder.totalExpensePaisa - entry.amountPaisa).coerceAtLeast(0L) else folder.totalExpensePaisa
+            batch.update(
+                folderRef,
+                mapOf(
+                    "totalIncomePaisa" to newIncome,
+                    "totalExpensePaisa" to newExpense,
+                    "entryCount" to (folder.entryCount - 1).coerceAtLeast(0),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, entryRef.path)
+            Result.failure(e)
+        }
+    }
+
     // --- Sales Memos / Receipts (Owner-Only) ---
     fun observeMemos(shopId: String, ownerId: String): Flow<List<SalesMemo>> = flow {
         val path = "shops/$shopId/memos"

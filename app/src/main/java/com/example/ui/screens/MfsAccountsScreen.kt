@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Lock
@@ -353,6 +354,7 @@ fun MfsAccountsScreen(
                         "nagad" to strings.mfsServiceNagad,
                         "rocket" to strings.mfsServiceRocket,
                         "recharge" to strings.mfsServiceRecharge,
+                        "electricity_bill" to strings.mfsServiceElectricityBill,
                         "collection" to strings.mfsServiceCollection,
                         "memo" to strings.mfsServiceLabel("memo"),
                         "opening" to strings.mfsServiceLabel("opening"),
@@ -643,6 +645,7 @@ private fun MfsEntryCard(
                     Icon(
                         imageVector = when (entry.service) {
                             "recharge" -> Icons.Rounded.PhoneAndroid
+                            "electricity_bill" -> Icons.Rounded.Bolt
                             "collection" -> Icons.Rounded.Payments
                             else -> Icons.Rounded.AccountBalanceWallet
                         },
@@ -1092,6 +1095,9 @@ private fun AddMfsEntryDialog(
     var paidNowText by remember { mutableStateOf("") }
     var trxId by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var billProvider by remember { mutableStateOf("") }
+    var meterNo by remember { mutableStateOf("") }
+    var billMonth by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -1106,25 +1112,63 @@ private fun AddMfsEntryDialog(
             ) {
                 // Service selector
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("bkash", "nagad", "rocket", "recharge").forEach { svc ->
+                    listOf("bkash", "nagad", "rocket", "recharge", "electricity_bill").forEach { svc ->
                         FilterChip(
                             selected = service == svc,
                             onClick = {
                                 service = svc
-                                if (svc == "recharge") entryType = "recharge"
-                                else if (entryType == "recharge") entryType = "cash_in"
+                                when (svc) {
+                                    "recharge" -> entryType = "recharge"
+                                    "electricity_bill" -> entryType = "bill_pay"
+                                    else -> if (entryType == "recharge" || entryType == "bill_pay") entryType = "cash_in"
+                                }
                             },
+                            leadingIcon = if (svc == "electricity_bill") {
+                                { Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                             label = { Text(strings.mfsServiceLabel(svc)) },
+                            modifier = Modifier.testTag("mfs_service_$svc"),
                         )
                     }
                 }
 
-                // Entry type selector
-                if (service != "recharge") {
+                // Entry type selector (or electricity bill quick fields)
+                if (service == "electricity_bill") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        strings.mfsElectricityProviders.forEach { provider ->
+                            FilterChip(
+                                selected = billProvider == provider,
+                                onClick = { billProvider = if (billProvider == provider) "" else provider },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                                ),
+                                label = { Text(provider, style = MaterialTheme.typography.labelMedium) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = meterNo,
+                        onValueChange = { meterNo = it.take(60) },
+                        label = { Text(strings.mfsMeterNoLabel) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("mfs_meter_no_input"),
+                    )
+                    OutlinedTextField(
+                        value = billMonth,
+                        onValueChange = { billMonth = it.take(40) },
+                        label = { Text(strings.mfsBillMonthLabel) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("mfs_bill_month_input"),
+                    )
+                } else if (service != "recharge") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("cash_in", "cash_out", "send_money", "bill_pay").forEach { type ->
                             FilterChip(
@@ -1293,6 +1337,15 @@ private fun AddMfsEntryDialog(
                             p to (amt - p)
                         }
                     }
+                    val combinedNote = buildList {
+                        if (service == "electricity_bill") {
+                            if (billProvider.isNotBlank()) add(billProvider.trim())
+                            if (meterNo.isNotBlank()) add("${if (lang == AppLang.BN) "মিটার" else "Meter"}: ${meterNo.trim()}")
+                            if (billMonth.isNotBlank()) add("${if (lang == AppLang.BN) "মাস" else "Month"}: ${billMonth.trim()}")
+                        }
+                        if (note.isNotBlank()) add(note.trim())
+                    }.joinToString(" • ").take(300).takeIf { it.isNotEmpty() }
+
                     onSave(
                         cleanName,
                         phone.trim().takeIf { it.isNotEmpty() },
@@ -1303,7 +1356,7 @@ private fun AddMfsEntryDialog(
                         paid,
                         due,
                         trxId.trim().takeIf { it.isNotEmpty() },
-                        note.trim().takeIf { it.isNotEmpty() },
+                        combinedNote,
                     )
                 },
                 modifier = Modifier.testTag("mfs_save_entry_button"),

@@ -183,7 +183,7 @@
     },
     "MfsEntry": {
       "title": "MfsEntry",
-      "description": "bKash, Nagad, Rocket, mobile recharge, or customer due collection ledger entry in integer paisa.",
+      "description": "bKash, Nagad, Rocket, mobile recharge, electricity bill, or customer due collection ledger entry in integer paisa.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string" },
@@ -191,7 +191,7 @@
         "customerId": { "type": "string" },
         "customerName": { "type": "string" },
         "customerPhone": { "type": "string" },
-        "service": { "type": "string", "enum": ["bkash", "nagad", "rocket", "recharge", "collection", "memo", "opening"] },
+        "service": { "type": "string", "enum": ["bkash", "nagad", "rocket", "recharge", "electricity_bill", "collection", "memo", "opening"] },
         "entryType": { "type": "string", "enum": ["cash_in", "cash_out", "send_money", "recharge", "bill_pay", "due_payment", "opening_due", "memo_sale"] },
         "amountPaisa": { "type": "integer" },
         "commissionPaisa": { "type": "integer" },
@@ -223,6 +223,43 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "shopId", "type", "head", "amountPaisa", "actorUid", "actorName", "createdAt", "updatedAt"]
+    },
+    "CustomFolder": {
+      "title": "CustomFolder",
+      "description": "User-created custom ledger folder (e.g. family expenses, personal savings) isolated from business profit/loss.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "iconKey": { "type": "string", "enum": ["wallet", "home", "car", "savings", "medical", "education", "business", "bill"] },
+        "totalIncomePaisa": { "type": "integer" },
+        "totalExpensePaisa": { "type": "integer" },
+        "entryCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "name", "iconKey", "totalIncomePaisa", "totalExpensePaisa", "entryCount", "createdAt", "updatedAt"]
+    },
+    "CustomFolderEntry": {
+      "title": "CustomFolderEntry",
+      "description": "Income or expense entry inside a user-created custom ledger folder.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "shopId": { "type": "string" },
+        "folderId": { "type": "string" },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "head": { "type": "string" },
+        "amountPaisa": { "type": "integer" },
+        "note": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopId", "folderId", "type", "head", "amountPaisa", "actorUid", "actorName", "createdAt", "updatedAt"]
     },
     "SalesMemo": {
       "title": "SalesMemo",
@@ -443,6 +480,14 @@
     "/shops/{shopId}/ledger_entries/{entryId}": {
       "schema": { "$ref": "#/entities/LedgerEntry" },
       "description": "Owner-only income and expense ledger entries"
+    },
+    "/shops/{shopId}/custom_folders/{folderId}": {
+      "schema": { "$ref": "#/entities/CustomFolder" },
+      "description": "Owner-only custom ledger folders such as family expenses"
+    },
+    "/shops/{shopId}/custom_folder_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/CustomFolderEntry" },
+      "description": "Owner-only income and expense entries inside custom folders"
     },
     "/shops/{shopId}/memos/{memoId}": {
       "schema": { "$ref": "#/entities/SalesMemo" },

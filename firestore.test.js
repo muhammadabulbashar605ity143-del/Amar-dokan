@@ -637,6 +637,35 @@ test("MFS accounts and customer due ledger strictly owner-only", async () => {
       updatedAt: pastDate(1000),
     })
   );
+  // Owner can record an electricity_bill entry
+  const billRef = ownerDb
+    .collection("shops")
+    .doc(SHOP_ID)
+    .collection("mfs_entries")
+    .doc("mfs_bill_1");
+  await assertSucceeds(
+    billRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      customerId: "cust_01711223344",
+      customerName: "করিম মিয়া",
+      customerPhone: "01711223344",
+      service: "electricity_bill",
+      entryType: "bill_pay",
+      amountPaisa: 85000,
+      commissionPaisa: 1000,
+      paidPaisa: 85000,
+      duePaisa: 0,
+      trxId: "BILL123",
+      note: "পল্লী বিদ্যুৎ • মিটার: 445566",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(billRef.delete());
+
   await assertSucceeds(entryRef.delete());
 });
 
@@ -1144,3 +1173,116 @@ test("Mobile & Accessories marketplace posts, orders, and tamper protection", as
     })
   );
 });
+
+test("Custom ledger folders and entries are strictly owner-only and validated", async () => {
+  await seedOwnerShop({ staffUids: [SALESMAN_UID] });
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+  const salesmanDb = testEnv.authenticatedContext(SALESMAN_UID).firestore();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ts = pastDate(3000);
+
+  const folderRef = ownerDb.collection("shops").doc(SHOP_ID).collection("custom_folders").doc("cf_family");
+  await assertSucceeds(
+    folderRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      name: "পারিবারিক খরচ",
+      description: "বাসার বাজার ও বিল",
+      iconKey: "home",
+      totalIncomePaisa: 0,
+      totalExpensePaisa: 0,
+      entryCount: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Reject invalid iconKey
+  await assertFails(
+    ownerDb.collection("shops").doc(SHOP_ID).collection("custom_folders").doc("cf_bad").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      name: "Bad Icon",
+      iconKey: "spaceship",
+      totalIncomePaisa: 0,
+      totalExpensePaisa: 0,
+      entryCount: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Owner adds an expense entry
+  const entryRef = ownerDb.collection("shops").doc(SHOP_ID).collection("custom_folder_entries").doc("cfe_1");
+  await assertSucceeds(
+    entryRef.set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      folderId: "cf_family",
+      type: "expense",
+      head: "বাজার খরচ",
+      amountPaisa: 125000,
+      note: "সাপ্তাহিক বাজার",
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Reject zero amount or invalid type
+  await assertFails(
+    ownerDb.collection("shops").doc(SHOP_ID).collection("custom_folder_entries").doc("cfe_bad1").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      folderId: "cf_family",
+      type: "expense",
+      head: "Zero",
+      amountPaisa: 0,
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    ownerDb.collection("shops").doc(SHOP_ID).collection("custom_folder_entries").doc("cfe_bad2").set({
+      ownerId: OWNER_UID,
+      shopId: SHOP_ID,
+      folderId: "cf_family",
+      type: "transfer",
+      head: "Wrong Type",
+      amountPaisa: 5000,
+      actorUid: OWNER_UID,
+      actorName: "Owner",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Owner updates folder totals
+  await assertSucceeds(
+    folderRef.update({
+      totalExpensePaisa: 125000,
+      entryCount: 1,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Owner can list own custom folders and entries
+  await assertSucceeds(ownerDb.collection("shops").doc(SHOP_ID).collection("custom_folders").where("ownerId", "==", OWNER_UID).get());
+  await assertSucceeds(ownerDb.collection("shops").doc(SHOP_ID).collection("custom_folder_entries").where("ownerId", "==", OWNER_UID).get());
+
+  // Salesman, stranger, and unauthenticated denied
+  await assertFails(salesmanDb.collection("shops").doc(SHOP_ID).collection("custom_folders").doc("cf_family").get());
+  await assertFails(salesmanDb.collection("shops").doc(SHOP_ID).collection("custom_folder_entries").doc("cfe_1").get());
+  await assertFails(strangerDb.collection("shops").doc(SHOP_ID).collection("custom_folders").where("ownerId", "==", OWNER_UID).get());
+  await assertFails(unauthDb.collection("shops").doc(SHOP_ID).collection("custom_folders").doc("cf_family").get());
+
+  // Entries are immutable (cannot update), only delete
+  await assertFails(entryRef.update({ amountPaisa: 500, updatedAt: pastDate(500) }));
+  await assertSucceeds(entryRef.delete());
+  await assertSucceeds(folderRef.delete());
+});
+
