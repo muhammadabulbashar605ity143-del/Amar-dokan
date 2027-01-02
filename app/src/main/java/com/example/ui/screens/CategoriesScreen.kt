@@ -99,30 +99,30 @@ fun CategoriesScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Featured Account Folder — Present Inside EVERY Shop Category
+        // Featured Account Folder — Slim & Sleek Card Inside Folders Tab
         item(key = "mfs_folder_card") {
             Surface(
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 3.dp,
+                shadowElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.large)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onOpenMfsFolder)
                     .testTag("open_mfs_folder_card"),
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(50.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -130,13 +130,13 @@ fun CategoriesScreen(
                                 imageVector = Icons.Rounded.AccountBalanceWallet,
                                 contentDescription = strings.mfsFolderTitle,
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.mfsFolderTitle,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 maxLines = 1,
@@ -144,29 +144,30 @@ fun CategoriesScreen(
                             )
                             Text(
                                 text = strings.mfsFolderSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
-                                maxLines = 2,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
                             contentDescription = strings.mfsOpenFolder,
                             tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(15.dp),
                         )
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                                 Text(
                                     text = strings.mfsKpiTotalDue,
                                     style = MaterialTheme.typography.labelSmall,
@@ -175,7 +176,7 @@ fun CategoriesScreen(
                                 )
                                 Text(
                                     text = formatTaka(mfsMetrics.totalDuePaisa, lang, showDecimals = false),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
@@ -183,11 +184,11 @@ fun CategoriesScreen(
                             }
                         }
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                                 Text(
                                     text = strings.mfsKpiDueCustomers,
                                     style = MaterialTheme.typography.labelSmall,
@@ -196,7 +197,7 @@ fun CategoriesScreen(
                                 )
                                 Text(
                                     text = formatNumberForLang(mfsMetrics.dueCustomerCount, lang),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -204,11 +205,11 @@ fun CategoriesScreen(
                             }
                         }
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                                 Text(
                                     text = strings.mfsKpiCommission,
                                     style = MaterialTheme.typography.labelSmall,
@@ -217,7 +218,7 @@ fun CategoriesScreen(
                                 )
                                 Text(
                                     text = formatTaka(mfsMetrics.totalCommissionPaisa, lang, showDecimals = false),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,

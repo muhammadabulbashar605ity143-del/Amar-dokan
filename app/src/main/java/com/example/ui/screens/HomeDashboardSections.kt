@@ -89,10 +89,10 @@ fun HomeSummaryMetricsGrid(
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else HomeCardBorderLight
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DashboardMetricCard(
                 icon = Icons.Outlined.ReceiptLong,
@@ -115,7 +115,7 @@ fun HomeSummaryMetricsGrid(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DashboardMetricCard(
                 icon = Icons.Outlined.ReceiptLong,
@@ -150,19 +150,19 @@ private fun DashboardMetricCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = 2.dp,
+        shadowElevation = 1.5.dp,
         modifier = modifier
-            .height(98.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .height(84.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -329,27 +329,27 @@ private fun QuickActionTile(
     enabled: Boolean = true,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
         shadowElevation = elevation,
         modifier = modifier
-            .height(94.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .height(80.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 6.dp, vertical = 10.dp),
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (enabled) contentColor else contentColor.copy(alpha = 0.45f),
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(24.dp),
             )
             Text(
                 text = label,
@@ -392,21 +392,21 @@ fun HomeAlertsSection(
 
         // Low Stock Alert Card (Soft Peach Tint)
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = if (isDark) Color(0xFF2B1D17) else HomeAlertPeachBg,
             border = BorderStroke(1.dp, if (isDark) Color(0xFF533324) else HomeAlertPeachBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onViewLowStock)
                 .testTag("home_alert_low_stock"),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -455,21 +455,21 @@ fun HomeAlertsSection(
 
         // Due Collection Reminder Card (Soft Slate Tint)
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = if (isDark) Color(0xFF1D222B) else HomeAlertSlateBg,
             border = BorderStroke(1.dp, if (isDark) Color(0xFF333D4D) else HomeAlertSlateBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onViewDueCustomers)
                 .testTag("home_alert_due_reminder"),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier

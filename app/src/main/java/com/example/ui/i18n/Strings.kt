@@ -290,6 +290,8 @@ data class AppStrings(
     val folderTotalSalesTitle get() = if (bn) "টোটাল বিক্রয়" else "Total Sales"
     val folderTotalPurchasesTitle get() = if (bn) "টোটাল ক্রয়" else "Total Purchases"
     val folderMfsShortTitle get() = if (bn) "বিকাশ • নগদ ও বাকি" else "MFS & Due"
+    val mfsHomeCardTitle get() = if (bn) "বিকাশ • নগদ • রকেট • রিচার্জ" else "bKash • Nagad • Rocket • Recharge"
+    val mfsBillShort get() = if (bn) "বিদ্যুৎ বিল" else "Bill Pay"
     val totalShort get() = if (bn) "মোট" else "Total"
 
     // Home Reference Dashboard Strings
